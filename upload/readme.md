@@ -1,11 +1,7 @@
-# 推理服务吞吐上限研究
+# 大语言模型推理服务吞吐量的理论上限
 
-[正式汇报稿 PDF](throughput-ceiling-model.pdf) · [汇报稿正文](../theory/performance/throughput-ceiling-model.md) · [技术附册 PDF](inference-performance-ceilings-revised.pdf) · [原始报告 PDF](调研报告_推理性能理论上限.pdf)
+[下载完整工作报告（PDF）](throughput-ceiling-model.pdf) · [阅读可编辑正文](../theory/performance/throughput-ceiling-model.md)
 
-汇报稿给出单位输出资源消耗与整机吞吐上限的总式，在同一八卡 H800 负载下对比前缀复用前后的限制因素，并反推目标吞吐所需的计算与带宽预算。[技术附册正文](../theory/performance/inference-performance-ceilings.md) 收录策略推导、H800 与 H20 原报告复算及 Uni3Sim 的公开 A800 计时对照。
+报告从吞吐上限总式出发，统一计算吞吐和时延指标，给出八卡 H800 算例，复核历史与公开数据，再将资源约束对应到 50 项优化策略及 vLLM v0.32.0 的 316 个服务启动参数。末章给出同条件验证方案与业务容量的判定依据。
 
-| 要查的内容 | 入口 |
-| --- | --- |
-| 优化策略、分项公式、适用条件 | [策略公式索引](../theory/performance/inference-strategy-atlas.md) |
-| vLLM v0.32.0 参数作用、交互与验证办法 | [参数详解](../theory/performance/vllm-serving-parameters.md) |
-| 按参数名、别名或分组检索官方 serve 条目 | [完整参数表（TSV）](../theory/performance/vllm-serve-v0.32.0.tsv) |
+最初上传的[调研报告](调研报告_推理性能理论上限.pdf)作为历史资料保留。

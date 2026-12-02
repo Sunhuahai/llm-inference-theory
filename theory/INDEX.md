@@ -10,7 +10,7 @@
 | 章节 | 核心问题 | 主入口 | 与自主优化的关系 |
 | --- | --- | --- | --- |
 | 01 推理资源成本 | 实际工作量、流量、状态与通信是什么？ | [总纲](foundations/unified-theory.md) | 建立候选的资源作用机制 |
-| 02 性能边界 | 哪些资源或依赖限制速度？ | [性能理论](performance/README.md) · [推理服务吞吐上限总式与 H800 算例](performance/throughput-ceiling-model.md) · [技术附册](performance/inference-performance-ceilings.md) | 区分严格界与可达性能 |
+| 02 性能边界 | 哪些资源或依赖限制速度？ | [性能理论](performance/README.md) · [推理服务吞吐上限工作报告](performance/throughput-ceiling-model.md) | 区分严格界与可达性能 |
 | 03 瓶颈诊断 | 哪些观测能区分不同慢因？ | [诊断理论](diagnosis/README.md) | 选择下一项区分性实验 |
 | 04 执行与并行 | 依赖、重叠、资源互斥和拓扑怎样影响完成时间？ | [执行理论](execution/README.md) | 按真实关键路径判断价值 |
 | 05 内存与状态 | 容量、流量、驻留和复用如何相互影响？ | [状态理论](memory/README.md) · [缓存专项](foundations/cache-context-ceilings.md) | 防止减少时延却挤占并发容量 |
