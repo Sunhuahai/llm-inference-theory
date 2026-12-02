@@ -30,6 +30,20 @@ subsubsection={format=\normalsize\bfseries,beforeskip=10pt plus 2pt,afterskip=4p
 \renewcommand{\tablename}{表}
 \renewcommand{\refname}{参考文献}
 \raggedbottom
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\definecolor{guideink}{HTML}{264D59}
+\definecolor{guideline}{HTML}{687D83}
+\definecolor{guidepale}{HTML}{F0F5F5}
+\tikzset{
+ guide node/.style={rectangle,draw=guideline,line width=.45pt,fill=white,inner xsep=2mm,inner ysep=2.0mm,outer sep=.2pt,align=center},
+ guide key/.style={guide node,draw=guideink,line width=.75pt,fill=guidepale},
+ guide edge/.style={draw=guideline,line width=.65pt,-{Stealth[length=1.7mm,width=1.3mm]}},
+ guide bus/.style={draw=guideline,line width=.65pt},
+}
+\newcommand{\guidentitle}[1]{{\fontsize{10.7}{13}\selectfont\bfseries\color{guideink}#1}}
+\newcommand{\guidendetail}[1]{{\fontsize{9.6}{12}\selectfont #1}}
 \begin{document}
 \begin{center}
 {\fontsize{18}{24}\selectfont\bfseries 大语言模型推理服务吞吐量的理论上限\par}
@@ -38,7 +52,63 @@ subsubsection={format=\normalsize\bfseries,beforeskip=10pt plus 2pt,afterskip=4p
 \end{center}
 
 
+\pdfbookmark[1]{全文结构与摘要}{article-overview}
+\begin{center}
+\begin{minipage}{\linewidth}\centering
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[guide key,text width=99mm] (a) at (0,0) {\guidentitle{\hyperref[sec:theory]{第一章　统一吞吐上限模型\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:theory}\,页}}}\\[2pt]\guidendetail{每交付一个输出，各项资源分别能负担多少工作？}};
+\node[guide node,text width=64mm] (b) at (-37,-29) {\guidentitle{\hyperref[sec:strategies]{第二章　优化策略\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:strategies}\,页}}}\\[2pt]\guidendetail{六类、五十项策略如何改变单位工作量？}};
+\node[guide node,text width=64mm] (c) at (37,-29) {\guidentitle{\hyperref[sec:vllm-parameters]{第三章　vLLM 参数\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:vllm-parameters}\,页}}}\\[2pt]\guidendetail{遇到哪类瓶颈，应调整什么、如何验证？}};
+\node[guide key,text width=100mm] (d) at (0,-58) {\guidentitle{\hyperref[sec:cases]{第四章　H800 服务实测与理论预算\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:cases}\,页}}}\\[2pt]\guidendetail{以并发、并行宽度和前缀复用对照，检验资源预算}};
+\node[guide node,text width=64mm] (e) at (-37,-86) {\guidentitle{\hyperref[sec:conclusion]{第五章　部署结论\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:conclusion}\,页}}}\\[2pt]\guidendetail{在给定时延目标下，选布局、定并发}};
+\node[guide node,text width=64mm] (f) at (37,-86) {\guidentitle{\hyperref[app:h800calc]{附录 A　H800 演算与明细\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{app:h800calc}\,页}}}\\[2pt]\guidendetail{从模型尺寸、原始工作点复算结果}};
+\draw[guide bus] (a.south) -- (a.south |- 0,-14.5);
+\draw[guide bus] (b.north |- 0,-14.5) -- (c.north |- 0,-14.5);
+\draw[guide edge] (b.north |- 0,-14.5) -- (b.north);
+\draw[guide edge] (c.north |- 0,-14.5) -- (c.north);
+\draw[guide bus] (b.south) -- (b.south |- 0,-43.5);
+\draw[guide bus] (c.south) -- (c.south |- 0,-43.5);
+\draw[guide bus] (b.south |- 0,-43.5) -- (c.south |- 0,-43.5);
+\draw[guide edge] (d.north |- 0,-43.5) -- (d.north);
+\draw[guide bus] (d.south) -- (d.south |- 0,-72);
+\draw[guide bus] (e.north |- 0,-72) -- (f.north |- 0,-72);
+\draw[guide edge] (e.north |- 0,-72) -- (e.north);
+\draw[guide edge] (f.north |- 0,-72) -- (f.north);
+\end{tikzpicture}
+\captionof{figure}{全文结构与章节页码。由硬件预算推导上限，分别从策略和运行配置解释实测，再据业务时延目标确定部署。}\label{fig:guide-overview}
+\end{minipage}
+\end{center}
+
+\medskip
+\noindent\textbf{摘要}\quad 给定硬件、模型和请求负载，每交付一个输出 token 所需的运算量、显存流量及链路传输量，分别决定算力、显存带宽和互连带宽所允许的吞吐；其中最紧的一项给出整机吞吐的上界。本文给出从该上限推至请求吞吐、时延与达标容量的统一公式，按资源消耗整理 50 项优化策略，并给出 vLLM 参数的成对评估方法。
+
+八卡 H800 的算例以每秒 30 万个输出 token 为目标，对应整机每输出 52.77 GFLOP 和 89.33 MB 的预算。Qwen3-8B 单实例实测显示，在每实例 128 条在途请求下，每请求复用 1,536 个前缀位置，使 TP1、TP2、TP4 的吞吐分别达到冷缓存的 1.74、1.69、1.65 倍。对 TP4 冷缓存，将在途并发从 128 加至 256，吞吐提高 11.6\%，而 TPOT 从 10.1 增至 20.1 ms。两组对照分别说明，前缀驻留决定可省下的工作量，业务时延目标决定可采用的工作点\cite{h800run}。
+
+\medskip
+\noindent\textbf{本文的计量口径}\quad 文中吞吐若标为“输出 token/s”，分子只计模型实际交付的输出。TTFT 为从发出请求到收到首个 token 的等待时间，TPOT 为首 token 到达后每个后续 token 的平均间隔。TP1、TP2、TP4 分别表示单个实例使用 1、2、4 张 GPU 进行张量并行。
+\clearpage
 \section{统一吞吐上限模型}\label{sec:theory}
+\begin{center}
+\begin{minipage}{\linewidth}\centering
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[guide node,text width=55mm] (a) at (-44,0) {\guidentitle{硬件能力 $C_r$}\\[2pt]\guidendetail{每秒算力、显存和链路带宽}};
+\node[guide node,text width=55mm] (b) at (44,0) {\guidentitle{单位输出工作量 $d_r$}\\[2pt]\guidendetail{模型结构、请求长度、实际提交数}};
+\node[guide key,text width=94mm] (c) at (0,-23) {\guidentitle{1.1–1.2　由资源守恒求上限}\\[2pt]\guidendetail{$X_{\rm out}\leq \min_r C_r/d_r$，同时满足显存驻留与质量约束}};
+\node[guide node,text width=68mm] (d) at (-38,-47) {\guidentitle{1.3　换算服务指标}\\[2pt]\guidendetail{请求与 token 吞吐、TTFT、TPOT、E2E}};
+\node[guide node,text width=68mm] (e) at (38,-47) {\guidentitle{1.4　代入各项优化}\\[2pt]\guidendetail{前缀、投机、并行、PD 分离与质量约束}};
+\draw[guide bus] (a.south) -- (a.south |- 0,-11.5);
+\draw[guide bus] (b.south) -- (b.south |- 0,-11.5);
+\draw[guide bus] (a.south |- 0,-11.5) -- (b.south |- 0,-11.5);
+\draw[guide edge] (c.north |- 0,-11.5) -- (c.north);
+\draw[guide bus] (c.south) -- (c.south |- 0,-35);
+\draw[guide bus] (d.north |- 0,-35) -- (e.north |- 0,-35);
+\draw[guide edge] (d.north |- 0,-35) -- (d.north);
+\draw[guide edge] (e.north |- 0,-35) -- (e.north);
+\end{tikzpicture}
+\captionof{figure}{统一模型的推导关系。上方给出资源和计量单位，下方分别说明指标与优化如何从同一总式导出。}\label{fig:guide-theory}
+\end{minipage}
+\end{center}
+
 \subsection{核心公式与各项的物理含义}\label{sec:core}
 给定请求分布和部署配置 $\theta$，将计算、显存和互连的每秒可用能力分别除以每请求的必要工作量。三项比值的单位均为请求/s，最小值给出该部署的请求吞吐上限：
 \begin{equation}\label{eq:direct}
@@ -60,7 +130,7 @@ $P_g$ 为第 $g$ 张卡在指定计算精度下的算力（FLOP/s），$B_g$ 为
 \begin{equation}\label{eq:target}
      d_r(\theta)\le \frac{C_r(\theta)}{x}\qquad (r\in\mathcal R).
 \end{equation}
-以八卡 H800 每秒输出 30 万个 token 的目标为例，算力与 HBM 的整机预算分别为 52.77 GFLOP/输出和 89.33 MB/输出。第~\ref{sec:cases} 节给出分场景结果，附录~\ref{app:h800calc} 列出逐项演算及 H800 原始工作点。实测中，单卡实例（TP1）在并发 128、每条复用 1,536 个前缀位置时，输出吞吐达到冷缓存的 1.74 倍，首 token 时延下降 72\%。\cite{h800run}
+以八卡 H800 每秒输出 30 万个 token 的目标为例，算力与 HBM 的整机预算分别为 52.77 GFLOP/输出和 89.33 MB/输出。第~\ref{sec:cases} 节给出分场景结果，附录~\ref{app:h800calc} 列出逐项演算及 H800 原始工作点。实测中，单卡实例（TP1）在并发 128、每条复用 1,536 个前缀位置时，输出吞吐达到冷缓存的 1.74 倍，首 token 时延下降 72\%\cite{h800run}。
 
 \subsection{推导、可行条件与两层优化上限}\label{sec:layers}
 
@@ -84,7 +154,7 @@ $V^{\rm mem}_g$ & 可用于推理的单卡显存（B） & 对照常驻分配、�
     \quad\Longrightarrow\quad
     \frac{O}{T}\le\frac{C_r}{d_r}.
 \end{equation}
-稳态负载采用长窗口统计；有限回放从首请求发起计至末请求结束。两者均以总工作量除以同期交付的输出总数，自然保留长短请求对资源消耗的不同贡献。批内共享权重按实际读取次数计量，重试、抢占重算及未获接受的草稿均计入分子。该推导将 Roofline 的资源约束推广至整机输出吞吐。\cite{roof}
+稳态负载采用长窗口统计；有限回放从首请求发起计至末请求结束。两者均以总工作量除以同期交付的输出总数，自然保留长短请求对资源消耗的不同贡献。批内共享权重按实际读取次数计量，重试、抢占重算及未获接受的草稿均计入分子。该推导将 Roofline 的资源约束推广至整机输出吞吐\cite{roof}。
 
 \textbf{驻留与在途并发。} 每张卡须容纳权重 $W_g$、驻留缓存 $K_g(t)$、临时工作区 $A_g(t)$ 和常驻运行时分配 $H_g$。若有 $K_{\rm slot}$ 个请求槽，单请求的平均占槽时间至少为 $h_{\min}$，相应的必要条件为
 \begin{align}
@@ -95,7 +165,7 @@ $V^{\rm mem}_g$ & 可用于推理的单卡显存（B） & 对照常驻分配、�
 \begin{equation}\label{eq:step}
  t_{\rm step}\ge\max\!\left\{F/P,\ D/B,\ \max_e V_e/\beta_e,\ t_{\rm dep}\right\}.
 \end{equation}
-并行处理多个请求时，长期吞吐由资源占用决定，单请求延迟还包含排队等待。\cite{little}
+并行处理多个请求时，长期吞吐由资源占用决定，单请求延迟还包含排队等待\cite{little}。
 
 \textbf{第一层：固定模型与生成规则。} 设 $\mathcal F_1$ 包含在同一硬件预算、请求轨迹、权重、数值精度、分词器和生成规则下的可行部署。可改变组批、缓存、并行、分池与调度方式；精确投机解码在其校正接受规则保持目标输出分布时也属于这一层。令 $X_1^\star$ 为此层最优可交付吞吐，则
 \begin{equation}\label{eq:uone}
@@ -115,7 +185,7 @@ $V^{\rm mem}_g$ & 可用于推理的单卡显存（B） & 对照常驻分配、�
 \begin{equation}\label{eq:speedup}
     S(\theta)=\frac{X_{\rm out}(\theta)}{X_0}\ \le\ \frac{U(\theta)}{X_0}.
 \end{equation}
-例如，不可重叠墙钟时间中有 40\% 属于某算子，当前利用率为峰值的 28\%。若其余耗时保持不变，即使该算子达到峰值，总耗时仍有 $0.60+0.40\times0.28=0.712$ 倍，整项提速上界为 1.40 倍。\cite{amdahl}
+例如，不可重叠墙钟时间中有 40\% 属于某算子，当前利用率为峰值的 28\%。若其余耗时保持不变，即使该算子达到峰值，总耗时仍有 $0.60+0.40\times0.28=0.712$ 倍，整项提速上界为 1.40 倍\cite{amdahl}。
 
 \subsection{总吞吐、首 token 时延、生成时延与达标吞吐}\label{sec:metrics}
 记请求 $i$ 的逻辑输入为 $M_i$，输出为 $N_i$，客户端发送、首个有效 token 到达和末个有效 token 到达的时刻依次为 $a_i,f_i,z_i$。固定同一窗口，吞吐量的三个口径为
@@ -131,7 +201,7 @@ $V^{\rm mem}_g$ & 可用于推理的单卡显存（B） & 对照常驻分配、�
  \mathrm{E2E}_i &=z_i-a_i
     =\mathrm{TTFT}_i+(N_i-1)\,\mathrm{TPOT}_i .\label{eq:e2e}
 \end{align}
-TTFT 是首 token 的等待时间，TPOT 是首 token 之后逐个输出的平均间隔。$N_i=1$ 时只评价 TTFT 与 E2E。若一次流式返回多个 token，记录该数据块的到达时刻和 token 数；逐 token 间隔的分位数需注明测量分辨率。E2E 在本文止于最后一个有效 token，协议结束帧可单独计时。各时延分位数基于逐请求观测分别计算。\cite{aiperf}
+TTFT 是首 token 的等待时间，TPOT 是首 token 之后逐个输出的平均间隔。$N_i=1$ 时只评价 TTFT 与 E2E。若一次流式返回多个 token，记录该数据块的到达时刻和 token 数；逐 token 间隔的分位数需注明测量分辨率。E2E 在本文止于最后一个有效 token，协议结束帧可单独计时。各时延分位数基于逐请求观测分别计算\cite{aiperf}。
 
 对所有发起的请求，记 $I_i$ 为成功且同时满足约定质量、TTFT、TPOT、E2E 等适用门槛的指示量。令 $J_{\rm offered}$ 为全部发起请求数，$q_0$ 为联合达标率目标，则
 \begin{align}
@@ -140,7 +210,7 @@ TTFT 是首 token 的等待时间，TPOT 是首 token 之后逐个输出的平�
  q(\lambda)=\frac{\sum_i I_i}{J_{\rm offered}},\label{eq:goodput}\\
  \lambda_{\rm SLO}&=\sup\{\lambda:\ \text{队列稳定且}\ q(\lambda)\ge q_0\}.\label{eq:slo}
 \end{align}
-$G_{\rm req}$ 表示每秒完成的达标请求数，$G_{\rm out}$ 表示这些请求每秒交付的输出数。失败、拒绝或超时均在达标率的分母中计数。硬件预算约束式~\eqref{eq:target} 给出必要条件；在固定负载分布下逐级提高到达率 $\lambda$，同时测量排队和联合达标率，便可估计线上容量。\cite{distserve}
+$G_{\rm req}$ 表示每秒完成的达标请求数，$G_{\rm out}$ 表示这些请求每秒交付的输出数。失败、拒绝或超时均在达标率的分母中计数。硬件预算约束式~\eqref{eq:target} 给出必要条件；在固定负载分布下逐级提高到达率 $\lambda$，同时测量排队和联合达标率，便可估计线上容量\cite{distserve}。
 
 以两条同时到达的请求为例，输入分别为 8、4 个 token，输出为 3、2 个，首末到达时间分别为 $(0.10,0.30)$ s 与 $(0.20,0.50)$ s。窗口取 0.50 s，输出吞吐为 10 token/s，总吞吐为 34 token/s，请求吞吐为 4 请求/s。两条请求 TPOT 分别为 0.10、0.30 s。若 TTFT 限值为 0.15 s、TPOT 限值为 0.20 s，仅首条达标，故 $G_{\rm req}=2$ 请求/s，$G_{\rm out}=6$ token/s。
 
@@ -304,12 +374,178 @@ Llama 3.1 70B &320&142.27&149.74&179.85\\\bottomrule
 由每轮实际加载分片得到式\,\eqref{eq:mech-hbm} 中的新 $W_{\rm rd}$。KV 量化相应更新式\,\eqref{eq:mech-skv} 的 $b_{\rm kv}$，加上尺度访存及转换开销；释放的空间按式\,\eqref{eq:mech-residency} 重新求可行批量。结构化剪枝或更换模型则更新实际矩阵形状、KV 结构、计算精度及可执行内核。vLLM 的 \texttt{--quantization} 和 \texttt{--kv-cache-dtype} 分别控制两类表示。质量通过后，在相同任务上分别报告资源变化及达标吞吐；更换分词器时，以同批原始请求和相同质量要求比较请求/s，并用同一参考分词器重计交付输出；各自的模型 token 数用于资源核算。代表性方法参见 AWQ\cite{p23} 与 KIVI\cite{p24}。
 
 
+\clearpage
 \section{优化策略的资源方程与适用条件}\label{sec:strategies}
 沿用前文的单位输出核算，以下将五十项策略归入六类。式中的 $F$、$D$ 与 $V_e$ 分别表示计算量、跨指定存储界面的字节数及定向链路 $e$ 的字节数，$P$ 与 $\beta$ 表示相应资源速率。下标 $\mathrm{eff}$ 表示以匹配形状和数据类型标定的有效速率。改写前后共用资源的部分先加总，再按实际交付数摊销。
 
+% Single-page taxonomy. The strategy nodes link to their numbered equations.
+\par\medskip\noindent\begin{minipage}{\linewidth}
+\centering\begingroup
+\definecolor{TaxInk}{HTML}{264D59}
+\definecolor{TaxSub}{HTML}{36565E}
+\definecolor{TaxRule}{HTML}{9BAFB2}
+\definecolor{TaxFill}{HTML}{ECF2F2}
+\begin{tikzpicture}[x=1mm,y=-1mm,
+  txbranch/.style={draw=TaxInk,line width=.65pt},
+  txtopic/.style={anchor=west,inner sep=0pt,outer sep=0pt,
+    text=TaxInk,font=\fontsize{10.7pt}{12pt}\selectfont\bfseries},
+  txdim/.style={anchor=west,inner sep=0pt,outer sep=0pt,
+    text=TaxSub,font=\fontsize{8.7pt}{10pt}\selectfont},
+  txitem/.style={anchor=west,inner sep=0pt,outer sep=0pt,
+    font=\fontsize{9.5pt}{11pt}\selectfont},
+  txnum/.style={anchor=east,inner sep=0pt,outer sep=0pt,
+    text=TaxInk,font=\fontsize{9.1pt}{11pt}\selectfont\bfseries}]
+\path[use as bounding box] (0,0) rectangle (160,181.5);
+\draw[txbranch] (80,8) -- (80,128.2);
+\fill[TaxInk] (35,0) rectangle (125,8);
+\node[inner sep=0pt,text=white,font=\fontsize{11pt}{13pt}\selectfont\bfseries]
+  at (80,4) {影响输出吞吐的六类优化机制};
+
+\draw[txbranch] (77.00,16.20) -- (83.00,16.20);
+\fill[TaxInk] (80,16.20) circle[radius=.65mm];
+\fill[TaxFill] (0.70,12.00) rectangle (77.00,20.40);
+\draw[TaxRule,line width=.44pt] (0.70,12.00) rectangle (77.00,64.14);
+\node[txtopic] at (2.90,16.20) {2.1\; 模型结构与数值表示};
+\node[anchor=east,inner sep=0pt,outer sep=0pt,text=TaxSub,font=\fontsize{8pt}{10pt}\selectfont] at (75.00,16.20) {9 项};
+\node[txdim] at (2.90,23.75) {改变每个位置的运算量与状态字节数};
+\node[txnum] at (7.00,28.80) {\hyperref[eq:strat1]{01}};
+\node[txitem] at (8.95,28.80) {\hyperref[eq:strat1]{权重量化}};
+\node[txnum] at (7.00,32.78) {\hyperref[eq:strat2]{02}};
+\node[txitem] at (8.95,32.78) {\hyperref[eq:strat2]{权重与激活低精度计算}};
+\node[txnum] at (7.00,36.76) {\hyperref[eq:strat3]{03}};
+\node[txitem] at (8.95,36.76) {\hyperref[eq:strat3]{KV 量化与高精度保留窗口}};
+\node[txnum] at (7.00,40.74) {\hyperref[eq:strat4]{04}};
+\node[txitem] at (8.95,40.74) {\hyperref[eq:strat4]{分组查询注意力与多查询注意力}};
+\node[txnum] at (7.00,44.72) {\hyperref[eq:strat5]{05}};
+\node[txitem] at (8.95,44.72) {\hyperref[eq:strat5]{多头潜在注意力}};
+\node[txnum] at (7.00,48.70) {\hyperref[eq:strat6]{06}};
+\node[txitem] at (8.95,48.70) {\hyperref[eq:strat6]{滑动窗口、块稀疏与动态选块}};
+\node[txnum] at (7.00,52.68) {\hyperref[eq:strat7]{07}};
+\node[txitem] at (8.95,52.68) {\hyperref[eq:strat7]{递推状态与混合模型}};
+\node[txnum] at (7.00,56.66) {\hyperref[eq:strat8]{08}};
+\node[txitem] at (8.95,56.66) {\hyperref[eq:strat8]{混合专家的稀疏激活}};
+\node[txnum] at (7.00,60.64) {\hyperref[eq:strat9]{09}};
+\node[txitem] at (8.95,60.64) {\hyperref[eq:strat9]{结构化稀疏与剪枝}};
+\fill[TaxFill] (83.00,12.00) rectangle (159.30,20.40);
+\draw[TaxRule,line width=.44pt] (83.00,12.00) rectangle (159.30,60.16);
+\node[txtopic] at (85.20,16.20) {2.2\; 内核执行与存储访问};
+\node[anchor=east,inner sep=0pt,outer sep=0pt,text=TaxSub,font=\fontsize{8pt}{10pt}\selectfont] at (157.30,16.20) {8 项};
+\node[txdim] at (85.20,23.75) {缩短内核执行时间，减少中间结果读写};
+\node[txnum] at (89.30,28.80) {\hyperref[eq:strat10]{10}};
+\node[txitem] at (91.25,28.80) {\hyperref[eq:strat10]{FlashAttention 的块内计算与在线归一化}};
+\node[txnum] at (89.30,32.78) {\hyperref[eq:strat11]{11}};
+\node[txitem] at (91.25,32.78) {\hyperref[eq:strat11]{相邻算子融合}};
+\node[txnum] at (89.30,36.76) {\hyperref[eq:strat12]{12}};
+\node[txitem] at (91.25,36.76) {\hyperref[eq:strat12]{分块形状、张量布局与算子选择}};
+\node[txnum] at (89.30,40.74) {\hyperref[eq:strat13]{13}};
+\node[txitem] at (91.25,40.74) {\hyperref[eq:strat13]{单卡分段 KV 解码}};
+\node[txnum] at (89.30,44.72) {\hyperref[eq:strat14]{14}};
+\node[txitem] at (91.25,44.72) {\hyperref[eq:strat14]{变长打包与去填充}};
+\node[txnum] at (89.30,48.70) {\hyperref[eq:strat15]{15}};
+\node[txitem] at (91.25,48.70) {\hyperref[eq:strat15]{CUDA Graph 重放与形状分桶}};
+\node[txnum] at (89.30,52.68) {\hyperref[eq:strat16]{16}};
+\node[txitem] at (91.25,52.68) {\hyperref[eq:strat16]{异步载入与双缓冲}};
+\node[txnum] at (89.30,56.66) {\hyperref[eq:strat17]{17}};
+\node[txitem] at (91.25,56.66) {\hyperref[eq:strat17]{分组矩阵乘与多 LoRA 合批}};
+\draw[txbranch] (77.00,72.20) -- (83.00,72.20);
+\fill[TaxInk] (80,72.20) circle[radius=.65mm];
+\fill[TaxFill] (0.70,68.00) rectangle (77.00,76.40);
+\draw[TaxRule,line width=.44pt] (0.70,68.00) rectangle (77.00,120.14);
+\node[txtopic] at (2.90,72.20) {2.3\; 缓存复用、容量与分层存储};
+\node[anchor=east,inner sep=0pt,outer sep=0pt,text=TaxSub,font=\fontsize{8pt}{10pt}\selectfont] at (75.00,72.20) {9 项};
+\node[txdim] at (2.90,79.75) {权衡 KV 驻留容量、命中收益与搬运量};
+\node[txnum] at (7.00,84.80) {\hyperref[eq:strat18]{18}};
+\node[txitem] at (8.95,84.80) {\hyperref[eq:strat18]{分页 KV 与按需分配}};
+\node[txnum] at (7.00,88.78) {\hyperref[eq:strat19]{19}};
+\node[txitem] at (8.95,88.78) {\hyperref[eq:strat19]{精确前缀缓存}};
+\node[txnum] at (7.00,92.76) {\hyperref[eq:strat20]{20}};
+\node[txitem] at (8.95,92.76) {\hyperref[eq:strat20]{批内共享前缀与级联注意力}};
+\node[txnum] at (7.00,96.74) {\hyperref[eq:strat21]{21}};
+\node[txitem] at (8.95,96.74) {\hyperref[eq:strat21]{分叉共享与写时复制}};
+\node[txnum] at (7.00,100.72) {\hyperref[eq:strat22]{22}};
+\node[txitem] at (8.95,100.72) {\hyperref[eq:strat22]{KV 卸载与按需恢复}};
+\node[txnum] at (7.00,104.70) {\hyperref[eq:strat23]{23}};
+\node[txitem] at (8.95,104.70) {\hyperref[eq:strat23]{分层 KV 的压缩传输}};
+\node[txnum] at (7.00,108.68) {\hyperref[eq:strat24]{24}};
+\node[txitem] at (8.95,108.68) {\hyperref[eq:strat24]{提前取回与逐层预取}};
+\node[txnum] at (7.00,112.66) {\hyperref[eq:strat25]{25}};
+\node[txitem] at (8.95,112.66) {\hyperref[eq:strat25]{KV 驱逐、抢占与重算}};
+\node[txnum] at (7.00,116.64) {\hyperref[eq:strat26]{26}};
+\node[txitem] at (8.95,116.64) {\hyperref[eq:strat26]{按层权重卸载与流式载入}};
+\fill[TaxFill] (83.00,68.00) rectangle (159.30,76.40);
+\draw[TaxRule,line width=.44pt] (83.00,68.00) rectangle (159.30,116.16);
+\node[txtopic] at (85.20,72.20) {2.4\; 多卡布局与通信};
+\node[anchor=east,inner sep=0pt,outer sep=0pt,text=TaxSub,font=\fontsize{8pt}{10pt}\selectfont] at (157.30,72.20) {8 项};
+\node[txdim] at (85.20,79.75) {分配各卡工作量，核算通信与同步时间};
+\node[txnum] at (89.30,84.80) {\hyperref[eq:strat27]{27}};
+\node[txitem] at (91.25,84.80) {\hyperref[eq:strat27]{张量并行}};
+\node[txnum] at (89.30,88.78) {\hyperref[eq:strat28]{28}};
+\node[txitem] at (91.25,88.78) {\hyperref[eq:strat28]{数据并行}};
+\node[txnum] at (89.30,92.76) {\hyperref[eq:strat29]{29}};
+\node[txitem] at (91.25,92.76) {\hyperref[eq:strat29]{流水线并行}};
+\node[txnum] at (89.30,96.74) {\hyperref[eq:strat30]{30}};
+\node[txitem] at (91.25,96.74) {\hyperref[eq:strat30]{专家并行与跨卡派发}};
+\node[txnum] at (89.30,100.72) {\hyperref[eq:strat31]{31}};
+\node[txitem] at (91.25,100.72) {\hyperref[eq:strat31]{热专家复制与负载均衡}};
+\node[txnum] at (89.30,104.70) {\hyperref[eq:strat32]{32}};
+\node[txitem] at (91.25,104.70) {\hyperref[eq:strat32]{上下文并行}};
+\node[txnum] at (89.30,108.68) {\hyperref[eq:strat33]{33}};
+\node[txitem] at (91.25,108.68) {\hyperref[eq:strat33]{集合通信选择与消息聚合}};
+\node[txnum] at (89.30,112.66) {\hyperref[eq:strat34]{34}};
+\node[txitem] at (91.25,112.66) {\hyperref[eq:strat34]{计算通信重叠}};
+\draw[txbranch] (77.00,128.20) -- (83.00,128.20);
+\fill[TaxInk] (80,128.20) circle[radius=.65mm];
+\fill[TaxFill] (0.70,124.00) rectangle (77.00,132.40);
+\draw[TaxRule,line width=.44pt] (0.70,124.00) rectangle (77.00,164.20);
+\node[txtopic] at (2.90,128.20) {2.5\; 投机生成与输出约束};
+\node[anchor=east,inner sep=0pt,outer sep=0pt,text=TaxSub,font=\fontsize{8pt}{10pt}\selectfont] at (75.00,128.20) {6 项};
+\node[txdim] at (2.90,135.75) {比较每轮交付数与起草、验证的额外开销};
+\node[txnum] at (7.00,140.80) {\hyperref[eq:strat35]{35}};
+\node[txitem] at (8.95,140.80) {\hyperref[eq:strat35]{独立草稿模型与精确验证}};
+\node[txnum] at (7.00,144.78) {\hyperref[eq:strat36]{36}};
+\node[txitem] at (8.95,144.78) {\hyperref[eq:strat36]{多词元预测头与特征草稿}};
+\node[txnum] at (7.00,148.76) {\hyperref[eq:strat37]{37}};
+\node[txitem] at (8.95,148.76) {\hyperref[eq:strat37]{词元片段匹配与后缀提议}};
+\node[txnum] at (7.00,152.74) {\hyperref[eq:strat38]{38}};
+\node[txitem] at (8.95,152.74) {\hyperref[eq:strat38]{树形投机验证}};
+\node[txnum] at (7.00,156.72) {\hyperref[eq:strat39]{39}};
+\node[txitem] at (8.95,156.72) {\hyperref[eq:strat39]{随批量与接受率调整草稿深度}};
+\node[txnum] at (7.00,160.70) {\hyperref[eq:strat40]{40}};
+\node[txitem] at (8.95,160.70) {\hyperref[eq:strat40]{语法约束、掩码与编译缓存}};
+\fill[TaxFill] (83.00,124.00) rectangle (159.30,132.40);
+\draw[TaxRule,line width=.44pt] (83.00,124.00) rectangle (159.30,180.12);
+\node[txtopic] at (85.20,128.20) {2.6\; 在线组批、路由与部署};
+\node[anchor=east,inner sep=0pt,outer sep=0pt,text=TaxSub,font=\fontsize{8pt}{10pt}\selectfont] at (157.30,128.20) {10 项};
+\node[txdim] at (85.20,135.75) {权衡入批等待、设备利用与服务时延};
+\node[txnum] at (89.30,140.80) {\hyperref[eq:strat41]{41}};
+\node[txitem] at (91.25,140.80) {\hyperref[eq:strat41]{连续批处理与逐轮补位}};
+\node[txnum] at (89.30,144.78) {\hyperref[eq:strat42]{42}};
+\node[txitem] at (91.25,144.78) {\hyperref[eq:strat42]{分块预填充与混合微批}};
+\node[txnum] at (89.30,148.76) {\hyperref[eq:strat43]{43}};
+\node[txitem] at (91.25,148.76) {\hyperref[eq:strat43]{动态组批与等待窗口}};
+\node[txnum] at (89.30,152.74) {\hyperref[eq:strat44]{44}};
+\node[txitem] at (91.25,152.74) {\hyperref[eq:strat44]{长度分桶与优先级调度}};
+\node[txnum] at (89.30,156.72) {\hyperref[eq:strat45]{45}};
+\node[txitem] at (91.25,156.72) {\hyperref[eq:strat45]{准入、背压与截止时间}};
+\node[txnum] at (89.30,160.70) {\hyperref[eq:strat46]{46}};
+\node[txitem] at (91.25,160.70) {\hyperref[eq:strat46]{缓存感知与负载感知路由}};
+\node[txnum] at (89.30,164.68) {\hyperref[eq:strat47]{47}};
+\node[txitem] at (91.25,164.68) {\hyperref[eq:strat47]{预填充与解码分池}};
+\node[txnum] at (89.30,168.66) {\hyperref[eq:strat48]{48}};
+\node[txitem] at (91.25,168.66) {\hyperref[eq:strat48]{在线迁移与副本重平衡}};
+\node[txnum] at (89.30,172.64) {\hyperref[eq:strat49]{49}};
+\node[txitem] at (91.25,172.64) {\hyperref[eq:strat49]{精确响应缓存与语义复用}};
+\node[txnum] at (89.30,176.62) {\hyperref[eq:strat50]{50}};
+\node[txitem] at (91.25,176.62) {\hyperref[eq:strat50]{流式输出合并与前后端流水}};
+\end{tikzpicture}
+\endgroup
+\captionof{figure}{按主要作用环节归类的 50 项推理优化策略。图中编号与本章各项推导一致，点击编号或名称可跳至对应公式。}\label{fig:strategy-map}
+\end{minipage}\par\medskip
+
+\clearpage
 \subsection{模型结构与数值表示}
 
-本组按每个位置的权重元素、活动参数和注意力状态计算。结构或数值表示发生变化时，先判断候选是否通过相应任务的质量门槛；当某种结构已属于固定模型时，其工作量直接进入该模型的基线。\cite{p23,p25,p24,p26,p27,p28}
+本组按每个位置的权重元素、活动参数和注意力状态计算。结构或数值表示发生变化时，先判断候选是否通过相应任务的质量门槛；当某种结构已属于固定模型时，其工作量直接进入该模型的基线\cite{p23,p25,p24,p26,p27,p28}。
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{1．权重量化}{strategy-1}\textbf{1．权重量化}\nopagebreak
 
@@ -367,7 +603,7 @@ $\mathcal E(x)$ 为位置 $x$ 由路由器选中的专家集合。计算量按�
 
 \subsection{内核执行与存储访问}
 
-内核改写主要通过减少跨 HBM 的读写、缩短主机间隙或提高有效计算速率起作用。工作量按一个完整批次核算，向服务指标折算时采用该批次实际交付的输出数。\cite{p15,p29,p30,p31}
+内核改写主要通过减少跨 HBM 的读写、缩短主机间隙或提高有效计算速率起作用。工作量按一个完整批次核算，向服务指标折算时采用该批次实际交付的输出数\cite{p15,p29,p30,p31}。
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{10．FlashAttention 的块内计算与在线归一化}{strategy-10}\textbf{10．FlashAttention 的块内计算与在线归一化}\nopagebreak
 
@@ -419,7 +655,7 @@ $n$ 个等长计算块的计算时间为 $t_c$，独立载入时间为 $t_m$。�
 
 \subsection{缓存复用、容量与分层存储}
 
-以下区分驻留容量、预填充工作与每步数据搬运。一个前缀能够共享物理页、跳过前向计算和减少 HBM 读取的程度，分别由页表、实际执行位置数和字节计数决定。\cite{p11,p32,p12,p33,p34}
+以下区分驻留容量、预填充工作与每步数据搬运。一个前缀能够共享物理页、跳过前向计算和减少 HBM 读取的程度，分别由页表、实际执行位置数和字节计数决定\cite{p11,p32,p12,p33,p34}。
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{18．分页 KV 与按需分配}{strategy-18}\textbf{18．分页 KV 与按需分配}\nopagebreak
 
@@ -477,7 +713,7 @@ $v_i$ 是容量紧张时页 $i$ 每个驻留字节的预期节时，$p_i$ 为限
 
 \subsection{多卡布局与通信}
 
-固定 GPU 预算后，拓扑决定每张卡的状态及每条链路的负担。共同运行的计算和通信要按同一时间线核算；所有带宽均与流量的计数方向一致。\cite{p35,p14,p36,p37}
+固定 GPU 预算后，拓扑决定每张卡的状态及每条链路的负担。共同运行的计算和通信要按同一时间线核算；所有带宽均与流量的计数方向一致\cite{p35,p14,p36,p37}。
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{27．张量并行}{strategy-27}\textbf{27．张量并行}\nopagebreak
 
@@ -529,7 +765,7 @@ $t_c,t_v$ 为并发执行时计算与通信各自的持续时间，$\rho$ 表示
 
 \subsection{投机生成与输出约束}
 
-下列计算以最终交付词元为分母。拒绝的草稿和未选中的树节点计入资源消耗。普通解码与验证生成应使用同一目标采样规则和停止条件。\cite{p13,p38,p39,p40}
+下列计算以最终交付词元为分母。拒绝的草稿和未选中的树节点计入资源消耗。普通解码与验证生成应使用同一目标采样规则和停止条件\cite{p13,p38,p39,p40}。
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{35．独立草稿模型与精确验证}{strategy-35}\textbf{35．独立草稿模型与精确验证}\nopagebreak
 
@@ -569,7 +805,7 @@ $p$ 为单序列每轮检索到候选的概率。命中轮平均提交 $\bar m_{
 
 \subsection{在线组批、路由与部署}
 
-固定请求到达轨迹，考察批次组成、前缀复用、池间交接以及向客户端返回输出的时刻。组批与路由改变每个请求实际等待的资源，评价指标须同时包括服务吞吐与达标率。\cite{p41,p16,distserve,p19}
+固定请求到达轨迹，考察批次组成、前缀复用、池间交接以及向客户端返回输出的时刻。组批与路由改变每个请求实际等待的资源，评价指标须同时包括服务吞吐与达标率\cite{p41,p16,distserve,p19}。
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{41．连续批处理与逐轮补位}{strategy-41}\textbf{41．连续批处理与逐轮补位}\nopagebreak
 
@@ -632,22 +868,114 @@ $p$ 为命中率，后两项为查找后的服务时间。确定性任务要求�
 设响应共 $N\ge1$ 个 token，每 $k$ 个成组发送，末组在生成结束时立即发送。token 间隔固定为 $\tau$ 且无定时刷新时，最长等待出现在最长一组的首个 token。首 token 若单独发送，可恢复其原有 TTFT；客户端记录各块大小与到达时刻。\par\end{samepage}
 
 
-\section{vLLM 吞吐与时延的参数选择}\label{sec:vllm-parameters}
-H800 实验运行 vLLM 0.34.0。下列十个参数分别作用于组批、缓存驻留、并行布局和投机验证。长输入挤占解码时段，先查组批；相同前缀反复计算，先查命中和驻留；单实例扩卡后吞吐增长慢于卡数，先比较同一总卡数下的并行布局。参数名称及计量口径见服务启动接口\cite{v34serve}和运行指标\cite{v34metrics}。
+\subsection{多项策略同时启用时的收益}
+选择组合时，先判断各项策略是否节省了同一份工作。例如，\hyperref[eq:strat19]{精确前缀缓存（第 19 项）}复用已生成的 KV，使预填充跳过部分输入位置。解码阶段若多个请求仍分别从 HBM 读取同一段历史，输入命中并未同时消去这些字节。\hyperref[eq:strat20]{批内共享前缀与级联注意力（第 20 项）}则可将该段历史的载入分摊给多个序列。评估两项技术时，分别记录预填充处理的位置数与解码阶段的 HBM 读取量。
 
+对任一资源 $r$，令 $d_r^0$ 为基线的单位输出工作量，$d_r^A$、$d_r^B$ 和 $d_r^{AB}$ 分别为单独启用 $A$、单独启用 $B$ 及两者同时启用时的值。用四组相同请求估计两项节省量之间的重叠：
+\begin{equation}
+ \omega_r=d_r^0-d_r^A-d_r^B+d_r^{AB},\qquad
+ d_r^{AB}=d_r^0-(d_r^0-d_r^A)-(d_r^0-d_r^B)+\omega_r .
+ \label{eq:strat-joint}
+\end{equation}
+若 $\omega_r>0$，两项技术在资源 $r$ 上的合计节省小于单项节省之和；$\omega_r<0$ 则说明联合启用产生了额外节省。实际测试应固定卡数、质量、请求到达轨迹与输出计量，分别核对命中位置、活跃批量和每轮提交数。最后将各资源的新工作量代回式~\eqref{eq:master}，重新求最小项。即使两项策略同时节省了大量显存流量，算力或互连也可能先达到上限。
+
+以附录~\ref{app:h800calc} 的理想工作点为例，前缀复用主要降低预填充算力需求；多位置验证将一次目标模型读取分摊给多次提交，同时增加草稿的计算。表~\ref{tab:matched-four} 将两者各自启用和联合启用的四种配置并列，展示整机先受哪种资源限制。
+
+\clearpage
+\section{vLLM 吞吐与时延的参数选择}\label{sec:vllm-parameters}
+\begin{center}
+\begin{minipage}{\linewidth}\centering
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[guide node,text width=43mm] (a) at (-51,0) {\guidentitle{执行效率}\\[2pt]\guidendetail{组批与调度／精度与内核}};
+\node[guide node,text width=43mm] (b) at (0,0) {\guidentitle{状态与生成}\\[2pt]\guidendetail{KV 缓存／PD 与投机}};
+\node[guide node,text width=43mm] (c) at (51,0) {\guidentitle{服务布局}\\[2pt]\guidendetail{多卡并行／在线服务}};
+\node[guide key,text width=98mm] (d) at (0,-25) {\guidentitle{固定工作负载，仅改变候选配置}\\[2pt]\guidendetail{相同卡数、请求样本、采样规则、预热和缓存条件}};
+\node[guide node,text width=64mm] (e) at (-37,-50) {\guidentitle{固定并发，解释单位成本}\\[2pt]\guidendetail{每轮交付、轮时、读写字节、队列}};
+\node[guide node,text width=64mm] (f) at (37,-50) {\guidentitle{固定到达轨迹，确定容量}\\[2pt]\guidendetail{TTFT、TPOT、E2E 与联合达标请求/s}};
+\draw[guide bus] (a.south) -- (a.south |- 0,-12);
+\draw[guide bus] (b.south) -- (b.south |- 0,-12);
+\draw[guide bus] (c.south) -- (c.south |- 0,-12);
+\draw[guide bus] (a.south |- 0,-12) -- (c.south |- 0,-12);
+\draw[guide edge] (d.north |- 0,-12) -- (d.north);
+\draw[guide bus] (d.south) -- (d.south |- 0,-37);
+\draw[guide bus] (e.north |- 0,-37) -- (f.north |- 0,-37);
+\draw[guide edge] (e.north |- 0,-37) -- (e.north);
+\draw[guide edge] (f.north |- 0,-37) -- (f.north);
+\end{tikzpicture}
+\captionof{figure}{vLLM 调参的两种实验。按瓶颈选参数后，固定并发比较执行效率，再固定到达轨迹检验可承载流量。}\label{fig:guide-vllm}
+\end{minipage}
+\end{center}
+
+以下六张表选取 vLLM 0.34.0 的 31 个服务参数，分别给出作用机制、改变参数的条件和选用依据。参数语义与运行计数器采用 H800 实验运行版本的定义\cite{v34serve,v34metrics}。
 \subsection{工作点与评价准则}
 参数比较应给出两组读数。第一组固定客户端并发 $c$，回放相同请求序列，区分单个请求变快和同时服务更多请求的贡献；第二组固定业务的到达过程并逐级提高到达率，依据式~\eqref{eq:slo} 确定达标容量。滑窗并发实验在请求结束后补入下一条，因而一套响应更快的配置也会自动接收到更多请求。将两种实验分别记录，可由前者解释执行效率，由后者判断线上容量。
 
 在同一工作点下，对基线 A 和候选 B 使用相同的提示词、输出长度、采样规则、路由及预热方式，交换 A/B 运行次序并重复测量。输出吞吐取成功交付的输出总数除以墙钟时间；TTFT、TPOT 和 E2E 由逐请求时间戳计算。时延门槛与所用统计量一同注明，例如 P95 TTFT、逐请求 TPOT 上限及联合达标率。若目标是最大化达标容量，优先保留能在既定联合达标率下承载更高到达率的配置。若目标是缩短交互等待，则在相同到达率、相同成功率下比较时延分位数。vLLM 的在线压测工具可按请求联合统计 TTFT、TPOT 与 E2E 三类时延门槛\cite{v34bench}。
 
-\subsection{组批与分块预填充：长输入何时拖慢生成}
+\noindent\textbf{按问题查表。}\quad
+长输入到达时生成停顿，见表~\ref{tab:vperf-batch}；相同前缀反复计算，见表~\ref{tab:vperf-cache}；内核耗时或发射间隙主导，见表~\ref{tab:vperf-kernels}。扩卡后每卡产出下降，见表~\ref{tab:vperf-parallel}；预填充与解码相互干扰、每轮交付过少，见表~\ref{tab:vperf-decode}；客户端首包或流式间隔过长，见表~\ref{tab:vperf-service}。
+
+\clearpage
+\subsection{组批与分块预填充}
+% Three-column tables; each block may be inserted independently with the shared local command.
+\begingroup
+\setlength{\tabcolsep}{4pt}
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{7pt}
+\setlength{\LTleft}{\fill}
+\setlength{\LTright}{\fill}
+\renewcommand{\arraystretch}{1.17}
+\newcommand{\VperfFlag}[1]{{\footnotesize\ttfamily\def\UrlBreaks{\do\-}\def\UrlBigBreaks{\do\-}\nolinkurl{#1}}}
+\small
+\Needspace{7\baselineskip}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.27\linewidth}>{\raggedright\arraybackslash}p{.350\linewidth}>{\raggedright\arraybackslash}p{\dimexpr.38\linewidth-4\tabcolsep\relax}@{}}
+\caption{组批与调度的参数与验证指标}\label{tab:vperf-batch}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endfirsthead
+\multicolumn{3}{@{}l}{\small 表~\ref{tab:vperf-batch}（续）\quad 组批与调度}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endhead
+\midrule\endfoot\bottomrule\endlastfoot
+\textbf{每轮序列上限}\par \VperfFlag{--max-num-seqs} & 队列持续积压、实际批量频繁触顶时，固定到达轨迹和每轮 token 预算，逐档放宽上限。 & 记录实际序列数、轮时和 TPOT。批量增长快于轮时，且达标吞吐上升，才保留较大值。\\\addlinespace[3pt]
+\textbf{运行中请求上限}\par \VperfFlag{--max-num-active-seqs} & 解码批量过大时，固定上一项，单独收紧允许进入运行态的请求数。引擎按原规模保留执行缓冲区。 & 比较运行数、排队时间、P95 TTFT 和 TPOT。选能缩短生成间隔且首 token 时限仍达标的一档。\\\addlinespace[3pt]
+\textbf{每轮 token 预算}\par \VperfFlag{--max-num-batched-tokens} & 固定序列上限和分块策略，逐档改变每轮预填充与解码共享的预算。将长、短输入按原比例混合。 & 同时记录长输入 TTFT、解码轮时及相邻输出间隔。取两类时限均达标时吞吐最高的一档。\\\addlinespace[3pt]
+\textbf{预填充分块}\par \VperfFlag{--enable-chunked-prefill} & 将每轮预算设至配置的最大模型长度或以上，在同一预算下切换分块模式。观察长输入到达时，既有解码请求是否持续停顿。 & 分别比较长输入首 token、短请求尾时延和在途请求输出间隔，按原始请求权重汇总达标吞吐。\\\addlinespace[3pt]
+\textbf{长输入单轮额度}\par \VperfFlag{--long-prefill-token-threshold} & 开启分块并固定总预算，在长短请求同批时扫描阈值。取零关闭此限额；单请求独占批次时自动豁免。 & 比较长输入所需轮数及短输入 P95 TTFT。以长请求仍达标时短请求等待的降幅选阈值。\\\addlinespace[3pt]
+\textbf{异步调度}\par \VperfFlag{--async-scheduling} & 若时间线上两轮之间出现主机调度空档，固定批量分布与后端，对照异步和同步调度。 & 比较 GPU 空闲间隙、单轮交付数和 TPOT。空档缩短且同到达率达标比例提高时采用。\\\addlinespace[3pt]
+\end{longtable}
+\endgroup
+
 \textbf{每轮序列数。}\nolinkurl{--max-num-seqs} 限制一次迭代处理的序列数。客户端在途并发 $c$ 包含等待中的请求，轮内实际序列数记为 $B_j$。固定 $c$、每轮 token 预算和 KV 空间，逐档改变序列数上限，并同时记录实际 $B_j$、等待数、排队时长和解码轮时。如果 $B_j$ 经常触及上限且有持续等待，放宽上限可能让更多序列摊销权重读取；若 $B_j$ 始终低于上限，应继续查到达量、token 预算和缓存容量。增大批量只有在单轮交付增幅超过轮时增幅时才提高解码吞吐。
 
 第~\ref{sec:obs} 节的 TP4 结果显示，单纯提高客户端并发已经能改变吞吐与 TPOT。检验调度器的序列上限时，则固定客户端负载，仅改变该上限。两组实验合起来，可判断收益来自消除空闲槽，还是允许更多请求排队。
 
-\textbf{每轮 token 预算与分块。}\nolinkurl{--max-num-batched-tokens} 规定每轮最多处理多少 token；\nolinkurl{--enable-chunked-prefill} 允许将长输入按当轮剩余额度分块。固定混合流量中的短、长输入比例和相同的客户端到达时刻，先开启分块，在可行区间内改变每轮预算；再选用两种模式均可容纳最大输入的预算，对比分块启用与关闭。分开观察长输入 TTFT 和已开始生成请求的相邻输出间隔，同时记录轮时与每轮实际处理的 token 数。较大的预算有利于长输入提前完成，也可能使同批解码等待更久。适用的预算是同时满足长输入首 token 时限与现有请求生成间隔要求时，可承载到达率最高的一档。
+\textbf{每轮 token 预算与分块。}\nolinkurl{--max-num-batched-tokens} 规定每轮最多处理多少 token；\nolinkurl{--enable-chunked-prefill} 允许将长输入按当轮剩余额度分块。固定混合流量中的短、长输入比例和相同的客户端到达时刻，先开启分块，在可行区间内改变每轮预算；再将每轮预算设至配置的最大模型长度或以上，在相同预算下对比分块启用与关闭。分开观察长输入 TTFT 和已开始生成请求的相邻输出间隔，同时记录轮时与每轮实际处理的 token 数。较大的预算有利于长输入提前完成，也可能使同批解码等待更久。适用的预算是同时满足长输入首 token 时限与现有请求生成间隔要求时，可承载到达率最高的一档。
 
-\subsection{前缀复用与 KV 驻留：相同提示词为何仍会重算}
+\clearpage
+\subsection{前缀复用与 KV 驻留}
+% Three-column tables; each block may be inserted independently with the shared local command.
+\begingroup
+\setlength{\tabcolsep}{4pt}
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{7pt}
+\setlength{\LTleft}{\fill}
+\setlength{\LTright}{\fill}
+\renewcommand{\arraystretch}{1.17}
+\newcommand{\VperfFlag}[1]{{\footnotesize\ttfamily\def\UrlBreaks{\do\-}\def\UrlBigBreaks{\do\-}\nolinkurl{#1}}}
+\small
+\Needspace{7\baselineskip}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.27\linewidth}>{\raggedright\arraybackslash}p{.350\linewidth}>{\raggedright\arraybackslash}p{\dimexpr.38\linewidth-4\tabcolsep\relax}@{}}
+\caption{KV 容量、复用与卸载的参数与验证指标}\label{tab:vperf-cache}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endfirsthead
+\multicolumn{3}{@{}l}{\small 表~\ref{tab:vperf-cache}（续）\quad KV 容量、复用与卸载}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endhead
+\midrule\endfoot\bottomrule\endlastfoot
+\textbf{前缀命中}\par \VperfFlag{--enable-prefix-caching} & 固定分词结果、路由和缓存容量，回放冷输入、相同前缀预热后重放、相同前缀关闭复用三组。 & 计数器增量换算为命中 token/请求。与 TTFT、输出吞吐联合比较，确认收益随实际命中长度变化。\\\addlinespace[3pt]
+\textbf{每卡 KV 预算}\par \VperfFlag{--gpu-memory-utilization}\par \VperfFlag{--kv-cache-memory-bytes} & 前者设实例显存比例，后者显式指定每卡 KV 字节并优先生效。改变预算，在两次访问间插入相同干扰流量。 & 比较 KV 使用率、抢占数、重放命中量与达标并发。扩大预算后命中恢复，可归因于容量约束。\\\addlinespace[3pt]
+\textbf{分块和匹配粒度}\par \VperfFlag{--block-size}\par \VperfFlag{--prefix-match-unit} & 前者设物理块长，后者设前缀匹配粒度。各缓存组块长须为该粒度的整数倍。固定请求轨迹，逐项改变。 & 比较已分配与实际使用的 KV 位置、命中长度及轮时。以更少的块内空位或重算解释吞吐变化。\\\addlinespace[3pt]
+\textbf{KV 存储精度}\par \VperfFlag{--kv-cache-dtype} & 固定权重精度，在短、长历史各自比较模型精度 KV 与受支持的低精度 KV。长上下文样本参与质量评估。 & 先核对质量，再比较每个常驻 token 的字节、最大达标并发及长历史 TPOT。\\\addlinespace[3pt]
+\textbf{KV 卸载容量}\par \VperfFlag{--kv-offloading-size} & 热点前缀被逐出且稍后复用时，扫描主机 KV 缓冲区。TP 大于 1 时此容量按全组求和，单位为 GiB。 & 记录重载量、主机到设备带宽、重算量与复访 TTFT。计入拷贝时间后复访达标率提高才扩容。\\\addlinespace[3pt]
+\end{longtable}
+\endgroup
+
 \textbf{缓存命中。}\nolinkurl{--enable-prefix-caching} 启用可复用前缀的 KV 块缓存。先固定 GPU 布局、token 化结果和缓存预算，对照三组请求：独立前缀、共享同一前缀并已预热、共享前缀同时关闭复用。预热请求从业务计数中扣除。指标目录中两个本地计数器为 \nolinkurl{vllm:prefix_cache_hits} 和 \nolinkurl{vllm:prefix_cache_queries}，均以 token 计数。对本地缓存取同一实例、同一波次的前缀命中 token 计数器增量 $\Delta H_{\rm hit}$，按参与查询的请求数 $J_{\rm lookup}$ 求每请求命中位置；若统计的是所有查询 token 的命中比例，则分母应改为查询 token 计数器增量：
 \begin{equation}
  \bar H_{\rm hit}=\frac{\Delta H_{\rm hit}}{J_{\rm lookup}},\qquad
@@ -658,12 +986,102 @@ H800 实验运行 vLLM 0.34.0。下列十个参数分别作用于组批、缓存
 
 \textbf{缓存保留时间。}\nolinkurl{--gpu-memory-utilization} 给出单实例可用于模型执行的显存比例；引擎据此估算 KV 大小。\nolinkurl{--kv-cache-memory-bytes} 可直接指定每张卡的 KV 字节预算，设置后以显式字节数为准。本次运行的显存比例为 0.85。为分辨工作集大小与请求次序的影响，可设置两个可容纳的 KV 字节预算，各自运行“预热 A、立即复读 A”及“预热 A、访问另一组 B、再复读 A”。固定 B 的长度与请求数，观察复读 A 时的每请求命中长度与 TTFT，结合 KV 使用率 \nolinkurl{vllm:kv_cache_usage_perc} 的峰值和抢占计数 \nolinkurl{vllm:num_preemptions} 的波内增量判断容量压力。若紧邻复读能命中、插入 B 后命中消失，且扩大 KV 后恢复，驻留容量解释了该部分损失。原始 TP1 的全前缀复测已经观察到对复用间隔的敏感性。选取显存预算时，以代表性访问次序下的达标吞吐与可持续并发为依据。
 
-\subsection{张量并行、数据并行与预填充解码分离}
+\clearpage
+\subsection{精度、注意力内核与 CUDA 图}
+% Three-column tables; each block may be inserted independently with the shared local command.
+\begingroup
+\setlength{\tabcolsep}{4pt}
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{7pt}
+\setlength{\LTleft}{\fill}
+\setlength{\LTright}{\fill}
+\renewcommand{\arraystretch}{1.17}
+\newcommand{\VperfFlag}[1]{{\footnotesize\ttfamily\def\UrlBreaks{\do\-}\def\UrlBigBreaks{\do\-}\nolinkurl{#1}}}
+\small
+\Needspace{7\baselineskip}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.27\linewidth}>{\raggedright\arraybackslash}p{.350\linewidth}>{\raggedright\arraybackslash}p{\dimexpr.38\linewidth-4\tabcolsep\relax}@{}}
+\caption{模型精度、注意力与执行图的参数与验证指标}\label{tab:vperf-kernels}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endfirsthead
+\multicolumn{3}{@{}l}{\small 表~\ref{tab:vperf-kernels}（续）\quad 模型精度、注意力与执行图}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endhead
+\midrule\endfoot\bottomrule\endlastfoot
+\textbf{计算与权重精度}\par \VperfFlag{--dtype}\par \VperfFlag{--quantization} & 前者选择模型数值类型，后者指定权重量化方法。固定模型来源和输入序列，分别测小批解码与大批预填充。 & 同一质量集先过门槛，再比较每轮权重读取、预填充时间、TPOT 与每卡产出。\\\addlinespace[3pt]
+\textbf{注意力后端}\par \VperfFlag{--attention-backend} & 以自动选择为基线，只比较兼容当前 GPU、头结构、KV 精度和块长的实现。短历史与长历史分别测量。 & 记录注意力内核耗时、每输出读字节、TTFT 和 TPOT。按业务上下文长度分布加权选择。\\\addlinespace[3pt]
+\textbf{即时执行基线}\par \VperfFlag{--enforce-eager} & 启用时同时关闭编译和 CUDA 图。以预热后的即时执行对照常规执行，分别测小批、常见批量和长尾形状。 & 比较 CPU 发射间隙、GPU 时间及端到端时延。该对照估计编译与图回放的合计收益。\\\addlinespace[3pt]
+\textbf{CUDA 图捕获尺寸}\par \VperfFlag{--cudagraph-capture-sizes} & 保持编译策略一致，由线上批次统计挑选常见捕获尺寸。逐步扩充清单，计入捕获占用的显存。 & 观察实际分派模式、填充 token 数、可用 KV 容量与稳态 TPOT。以整机达标吞吐决定覆盖范围。\\\addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+
+\textbf{区分节省的字节与缩短的执行时间。} 权重精度降低后，小批量解码每轮要读取的权重字节随之减少。大批量预填充的收益更依赖硬件是否支持相应精度的矩阵乘，以及量化、反量化与尺度处理的代价。对同一模型分别记录两阶段的内核耗时、显存流量与工作批量，便可将精度变化代入式~\eqref{eq:step} 的算力项与带宽项。注意力后端还受历史长度与头结构影响，应按业务中的短、长上下文分别报告。
+
+\textbf{选择图捕获范围。} 设批次形状 $b$ 的出现频率为 $p_b$，原配置与候选配置在该形状上的轮时分别为 $t_b^{(0)}$、$t_b^{(1)}$。若请求到达和形状分布保持一致，每轮平均可节省的时间约为
+\begin{equation}
+ \Delta t=\sum_b p_b\big(t_b^{(0)}-t_b^{(1)}\big).
+ \label{eq:graph-weighted}
+\end{equation}
+若增加捕获尺寸后可驻留的 KV 减少，抢占、重算或排队会改变实际形状分布。此时按新配置重新取得 $p_b$ 和实际轮时，并在整段回放中比较达标吞吐。
+
+
+\clearpage
+\subsection{多卡布局与通信}
+% Three-column tables; each block may be inserted independently with the shared local command.
+\begingroup
+\setlength{\tabcolsep}{4pt}
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{7pt}
+\setlength{\LTleft}{\fill}
+\setlength{\LTright}{\fill}
+\renewcommand{\arraystretch}{1.17}
+\newcommand{\VperfFlag}[1]{{\footnotesize\ttfamily\def\UrlBreaks{\do\-}\def\UrlBigBreaks{\do\-}\nolinkurl{#1}}}
+\small
+\Needspace{7\baselineskip}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.27\linewidth}>{\raggedright\arraybackslash}p{.350\linewidth}>{\raggedright\arraybackslash}p{\dimexpr.38\linewidth-4\tabcolsep\relax}@{}}
+\caption{多卡部署与通信的参数与验证指标}\label{tab:vperf-parallel}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endfirsthead
+\multicolumn{3}{@{}l}{\small 表~\ref{tab:vperf-parallel}（续）\quad 多卡部署与通信}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endhead
+\midrule\endfoot\bottomrule\endlastfoot
+\textbf{张量并行}\par \VperfFlag{--tensor-parallel-size} & 模型可容纳时先比较同一实例并发下不同并行宽度，再按相同总卡数、总到达率比较整机布局。 & 并列报告实例吞吐、每卡吞吐、集合通信时长和 TPOT。按时延门槛筛选后比较单位卡产出。\\\addlinespace[3pt]
+\textbf{数据并行}\par \VperfFlag{--data-parallel-size} & 固定总卡数与流量，改变副本数及与之配套的 TP 宽度。保留真实路由，使共享前缀的访问次序可复现。 & 看各副本排队、命中和利用率分布，最后比较集群达标请求/s。另列最忙副本的队列。\\\addlinespace[3pt]
+\textbf{流水线并行}\par \VperfFlag{--pipeline-parallel-size} & 大模型需跨节点放置时，以相同卡数比较更多流水段与较宽 TP 两种布局。覆盖低并发和稳态高并发。 & 量出各段计算、跨段传输和等待时间，找出最慢段。由低并发 E2E 与高并发达标容量选择。\\\addlinespace[3pt]
+\textbf{解码上下文并行}\par \VperfFlag{--decode-context-parallel-size} & 当长历史限制解码，在相同卡组和 TP 宽度下改变 KV 分片数。该设置复用现有进程组，集群卡数固定。 & 比较每卡 KV 占用、跨卡归并时间、长历史 TPOT。核对短上下文吞吐是否满足业务门槛。\\\addlinespace[3pt]
+\textbf{专家并行与交换}\par \VperfFlag{--enable-expert-parallel}\par \VperfFlag{--all2all-backend} & 仅对混合专家模型，先比较专家分布与张量切分，再在同一专家布局上比较可用的全交换通信实现。 & 记录最忙专家的 token 数、分发与归并时间、解码轮时。以真实路由分布下的 P95 TPOT 和吞吐选择。\\\addlinespace[3pt]
+\end{longtable}
+\endgroup
+
 \textbf{张量并行与副本数。}\nolinkurl{--tensor-parallel-size} 决定单个副本跨多少张卡划分张量，\nolinkurl{--data-parallel-size} 决定数据并行规模。模型可在一张卡上驻留时，增加张量并行度既能缩短单条请求的执行，也会引入集合通信并减少同预算下的副本数。对照宜分两步。第一步固定单实例并发，记录实例吞吐 $X_{\rm inst}$、每卡产出 $X_{\rm inst}/K_T$ 和 TPOT。实测冷缓存 $c=128$ 时，TP1、TP2、TP4 的每卡产出依次约为 4,657、3,429、2,427 token/s，TPOT 则依次为 22.6、14.7、10.1 ms。第二步固定总卡数和全服务到达流量，在可用的整机布局上均衡路由，并保留真实前缀局部性，再比较达标请求/s。第一步可用于筛选对时延或单位卡产出更有利的布局，第二步将副本间负载不均和缓存命中变化纳入整机结果。
+
+\textbf{扩卡与扩副本。} 固定硬件总数 $K$，若单副本张量并行宽度为 $k$ 且各副本流量均衡，可先用 $(K/k)X_{\rm inst}$ 估算集群产出。每增加一倍并行宽度，同预算下的副本数就减半。较宽布局的价值取决于单请求时延改善是否足以弥补副本减少；两种布局应在相同总到达率下比较达标请求/s。第~\ref{sec:obs} 节给出了总在途请求数相同的 H800 折算示例。
+
+\clearpage
+\subsection{预填充与解码分离、投机验证}
+% Three-column tables; each block may be inserted independently with the shared local command.
+\begingroup
+\setlength{\tabcolsep}{4pt}
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{7pt}
+\setlength{\LTleft}{\fill}
+\setlength{\LTright}{\fill}
+\renewcommand{\arraystretch}{1.17}
+\newcommand{\VperfFlag}[1]{{\footnotesize\ttfamily\def\UrlBreaks{\do\-}\def\UrlBigBreaks{\do\-}\nolinkurl{#1}}}
+\small
+\Needspace{7\baselineskip}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.27\linewidth}>{\raggedright\arraybackslash}p{.350\linewidth}>{\raggedright\arraybackslash}p{\dimexpr.38\linewidth-4\tabcolsep\relax}@{}}
+\caption{预填充、解码分离与投机验证的参数与验证指标}\label{tab:vperf-decode}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endfirsthead
+\multicolumn{3}{@{}l}{\small 表~\ref{tab:vperf-decode}（续）\quad 预填充、解码分离与投机验证}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endhead
+\midrule\endfoot\bottomrule\endlastfoot
+\textbf{两池 KV 交接}\par \VperfFlag{--kv-transfer-config} & 固定总卡数，对比共置与分池部署，声明连接器与两端角色。扫描输入长度及两池配卡，记录交付边界。 & 比较每请求交接字节、有效带宽、两池队列、TTFT 和首两 token 的间隔，取联合达标容量。\\\addlinespace[3pt]
+\textbf{在途 KV 加载}\par \VperfFlag{--max-num-inflight-kv-loads} & 异步连接器加载远端 KV 时，改变可预先占用 KV 块的加载请求数。保持运行槽数和请求轨迹相同。 & 对齐加载完成时刻与解码开工时刻，同时量出 KV 峰值和槽位空闲。两者的取舍由达标吞吐确定。\\\addlinespace[3pt]
+\textbf{草稿与验证}\par \VperfFlag{--speculative-config} & 固定目标模型、采样规则和缓存命中，成对测量普通解码与不同草稿方法、深度。把起草和回滚计入轮时。 & 报告每参与序列每轮交付量、验证轮时及端到端产出。同批量下，提交数的增幅须大于轮时增幅。\\\addlinespace[3pt]
+\textbf{每轮调度额度}\par \VperfFlag{--max-num-scheduled-tokens} & 模型会向批内追加 token 时，固定总处理预算和草稿深度，改变调度器每轮可分发额度，给追加位置留空间。 & 比较实际调度、追加与最终交付的 token 数及轮时。取不超过执行预算且交付速率最高的一档。\\\addlinespace[3pt]
+\end{longtable}
+\endgroup
 
 \textbf{跨池交接。}\nolinkurl{--kv-transfer-config} 设置两池之间的 KV 连接器与角色。当共置部署中长提示词集中到达、解码间隔同步变长时，比较同一总卡数的共置和分池配置。在各池记录请求量、排队与占用，在交接端记录每请求实际传输字节和单向有效带宽，在客户端同时记录首 token 与第二 token 的到达时间。以式~\eqref{eq:mech-pd} 定位最紧约束。若交接链路先饱和，先比较 D 端本地命中、路由与每请求传输量；若两池负载失衡，再改变卡数配比。最终在相同的 TTFT、TPOT 及质量门槛下比较达标容量\cite{p18}。
 
-\subsection{投机验证：每轮多提交能否补偿新增工作}
 \nolinkurl{--speculative-config} 指定草稿方法与验证深度。适合首先考察的工作点是解码占时较长、每轮实际交付少且重复读取权重或历史 KV 的请求。对照固定目标模型、输出规则、前缀设置、客户端负载及采样质量，将普通解码与若干草稿深度配对。对每个解码轮 $j$ 记录实际参与序列数 $B_j$、最终交付量 $A_j$ 与包含起草、验证及回滚的轮时 $t_j$。在互不重叠的解码轮时间线上，
 \begin{equation}
  \widehat m=\frac{\sum_j A_j}{\sum_j B_j},\qquad
@@ -672,9 +1090,69 @@ H800 实验运行 vLLM 0.34.0。下列十个参数分别作用于组批、缓存
 \end{equation}
 $\widehat m$ 表示每个参与序列每轮平均交付几个 token。$X_{\rm dec}$ 用于判断额外提交能否抵偿新增轮时，服务吞吐仍采用完整回放的墙钟时间。相同 $B$ 下，投机轮时与普通轮时之比低于实际提交数之比时，解码阶段才有净收益。普通解码取 $m=1$。选择草稿深度时，按实测 $\widehat m$ 与轮时比筛选候选，并以整段同负载回放的达标吞吐确定取值\cite{v34spec}。
 
+\clearpage
+\subsection{在线准入、优先级与流式返回}
+% Three-column tables; each block may be inserted independently with the shared local command.
+\begingroup
+\setlength{\tabcolsep}{4pt}
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{7pt}
+\setlength{\LTleft}{\fill}
+\setlength{\LTright}{\fill}
+\renewcommand{\arraystretch}{1.17}
+\newcommand{\VperfFlag}[1]{{\footnotesize\ttfamily\def\UrlBreaks{\do\-}\def\UrlBigBreaks{\do\-}\nolinkurl{#1}}}
+\small
+\Needspace{7\baselineskip}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{.27\linewidth}>{\raggedright\arraybackslash}p{.350\linewidth}>{\raggedright\arraybackslash}p{\dimexpr.38\linewidth-4\tabcolsep\relax}@{}}
+\caption{在线准入、优先级与流式返回的参数与验证指标}\label{tab:vperf-service}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endfirsthead
+\multicolumn{3}{@{}l}{\small 表~\ref{tab:vperf-service}（续）\quad 在线准入、优先级与流式返回}\\
+\toprule\textbf{参数} & \textbf{作用及调优逻辑} & \textbf{验证指标}\\\midrule\endhead
+\midrule\endfoot\bottomrule\endlastfoot
+\textbf{队列预填充容量}\par \VperfFlag{--max-num-queued-tokens} & 在首 token 有明确时限且流量突发时，将可用的预填充时延预算（秒）与服务端所辖副本的预填充总速率（输入 token/s）相乘，估计额度，再回放峰值流量。 & 联合记录被拒请求、成功请求 TTFT 与全量到达请求的达标比例，选可满足业务成功率的一档。\\\addlinespace[3pt]
+\textbf{优先级调度}\par \VperfFlag{--scheduling-policy} & 同一请求混合中设置业务真实优先级，对比先到先服务与优先级调度，保持各类到达时刻、权重与长度。 & 分优先级报告排队、P95 TTFT 与达标率，再按业务流量汇总。检查低优先级的最长等待。\\\addlinespace[3pt]
+\textbf{流式返回间隔}\par \VperfFlag{--stream-interval} & 前端发送成本显著时，保持生成与采样配置相同，比较逐 token 发送和小批发送。分别记录引擎与客户端时间。 & 报告客户端首包及相邻非空输出块的间隔、每块 token 数、输出吞吐与 E2E。由交互停顿上限选值。\\\addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+
+\textbf{从用户端计算达标率。} 提前拒绝拥塞请求可能缩短成功请求的等待时间。比较两套准入配置时，分母取同一轨迹上全部到达的请求，分子取成功且同时满足时延门槛的请求。业务含多个优先级时，分别计算各类达标率，保留同一流量构成再汇总。
+
+\textbf{区分生成时刻与发送时刻。} 引擎可能将多个 token 合在同一块发送。此时，用相邻非空输出块的到达间隔及该块的 token 数描述用户见到的停顿。用首末非空块的到达时刻和总输出数估计客户端 TPOT，并保留块间隔的高分位数。首包合并多个 token 时，块时间戳无法恢复包内各 token 的实际生成间隔。若切换发送间隔后服务器每轮交付和 GPU 轮时相近，而客户端停顿加长，变化主要发生在流式返回路径。
+
+\clearpage
 \section{H800 服务实测与理论预算}\label{sec:cases}
+\begin{center}
+\begin{minipage}{\linewidth}\centering
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[guide key,text width=106mm] (s) at (0,0) {\guidentitle{共同条件　Qwen3-8B，FP8 权重与 KV}\\[2pt]\guidendetail{每请求输入 2,048、输出 512 个 token；滑窗并发}};
+\node[guide node,text width=42mm] (a) at (-50,-25) {\guidentitle{4.1–4.2　布局与并发}\\[2pt]\guidendetail{TP1／TP2／TP4\\吞吐、TTFT、TPOT}};
+\node[guide node,text width=42mm] (b) at (0,-25) {\guidentitle{4.3　前缀复用}\\[2pt]\guidendetail{冷缓存／重复／共享\\每请求实际命中数}};
+\node[guide node,text width=42mm] (c) at (50,-25) {\guidentitle{4.4　显存读写}\\[2pt]\guidendetail{逐卡带宽与同期产出\\换算 MB／输出}};
+\node[guide key,text width=103mm] (d) at (0,-52) {\guidentitle{预算缺口与达标容量}\\[2pt]\guidendetail{给定时延可承载多少流量？距离目标还需削减多少单位工作？}};
+\draw[guide bus] (s.south) -- (s.south |- 0,-11.5);
+\draw[guide bus] (a.north |- 0,-11.5) -- (c.north |- 0,-11.5);
+\draw[guide edge] (a.north |- 0,-11.5) -- (a.north);
+\draw[guide edge] (b.north |- 0,-11.5) -- (b.north);
+\draw[guide edge] (c.north |- 0,-11.5) -- (c.north);
+\draw[guide bus] (a.south) -- (a.south |- 0,-40);
+\draw[guide bus] (b.south) -- (b.south |- 0,-40);
+\draw[guide bus] (c.south) -- (c.south |- 0,-40);
+\draw[guide bus] (a.south |- 0,-40) -- (c.south |- 0,-40);
+\draw[guide edge] (d.north |- 0,-40) -- (d.north);
+\node[guide node,text width=65mm] (e) at (-37.5,-77) {\guidentitle{4.5　对照历史与公开评测}\\[2pt]\guidendetail{算子计时、整机预测与服务时延}};
+\node[guide node,text width=65mm] (f) at (37.5,-77) {\guidentitle{4.6–4.7　标定与容量}\\[2pt]\guidendetail{工作量节省、剩余空间与达标请求率}};
+\draw[guide bus] (d.south) -- (d.south |- 0,-64);
+\draw[guide bus] (e.north |- 0,-64) -- (f.north |- 0,-64);
+\draw[guide edge] (e.north |- 0,-64) -- (e.north);
+\draw[guide edge] (f.north |- 0,-64) -- (f.north);
+\end{tikzpicture}
+\captionof{figure}{H800 实验的对照关系。三类实测共享同一模型与长度，先比较实例，再按统一单位核对资源预算。}\label{fig:guide-experiment}
+\end{minipage}
+\end{center}
+
 \subsection{实验边界与实例基线}\label{sec:obs}
-2026 年 12 月 2 日，在八卡 H800 SXM 80 GB 节点上运行 Qwen3-8B，权重与 KV 均为 FP8，服务版本为 vLLM 0.34.0。每条请求输入 $2{,}048$、输出 $512$ 个 token，贪心生成并忽略提前结束标记。分别以 1、2、4 张卡组成三个张量并行实例，记并行宽度为 $k$。三实例共占七张卡，第八张卡由其他租户使用。客户端维持 $c$ 条在途请求，每波第一条用于预热；八组冷缓存配置的两波吞吐差异均在 $1.9\%$ 以内。实例的输出速率记为 $X_{\rm inst}$，附录~\ref{app:measure} 列出各波次的实验条件与完整对照。\cite{h800run}
+2026 年 12 月 2 日，在八卡 H800 SXM 80 GB 节点上运行 Qwen3-8B，权重与 KV 均为 FP8，服务版本为 vLLM 0.34.0。每条请求输入 $2{,}048$、输出 $512$ 个 token，贪心生成并忽略提前结束标记。分别以 1、2、4 张卡组成三个张量并行实例，记并行宽度为 $k$。三实例共占七张卡，第八张卡由其他租户使用。客户端维持 $c$ 条在途请求，每波第一条用于预热；八组冷缓存配置的两波吞吐差异均在 $1.9\%$ 以内。实例的输出速率记为 $X_{\rm inst}$，附录~\ref{app:measure} 列出各波次的实验条件与完整对照\cite{h800run}。
 
 对同一 $k$ 和 $c$，$X_{\rm inst}$ 是已测服务的基线。若在八卡上部署 $8/k$ 个同构副本，并假设每个副本获得本次测得的流量与资源，则八卡容量折算为
 \begin{equation}
@@ -782,10 +1260,71 @@ TP4 & 9,709 & 1,457 & 10.1 & 2,427.3\\\bottomrule
 
 公开结果也随测试边界变化。InferSim 的 H20/Qwen3-8B-FP8 解码结果为预测 $2{,}581$、参考实测 $2{,}682$ token/s/GPU；原材料 H800 的另一工作点为预测 $2{,}530$、参考值 $6{,}252$。AIConfigurator 在 H100 SXM 共置服务上报告 TPOT 的平均绝对百分比误差为 $7.8\%$；三组 TTFT 的相同误差为 $16.9\%$ 至 $22.1\%$，统计剔除了 TTFT 超过 $1$ s 的样本。Vidur 在论文所测负载中报告延迟误差低于 $9\%$。工程验证应保留超时与被拒请求，在目标到达率下成对记录预测与实测的输出吞吐、TTFT、TPOT 和联合达标率。InferSim 评测\cite{p47}；AIConfigurator，§5.1\cite{p48}；Vidur，MLSys 2024\cite{p49}。
 
-LLM-Viewer 用解析模型估计算子在各形状下的算力与带宽约束。ProtoBridge 在 H200 NVLink4 和 C500 MetaXLink 上分别报告 17.8\% 和 10.3\% 的通信时延平均误差。串行区段的整机误差与各段占时有关，并行区段则取决于实际关键路径。LLMServingSim 2.0 的 0.95\% 涵盖论文所测配置的性能、显存与功耗等指标，rLLM 将实际服务栈引入硬件评估。比较这些方法时，可在同一留出负载上分别评价请求吞吐、TTFT 与 TPOT。\cite{llmviewer,protobridge,llmserv,rllm}
+LLM-Viewer 用解析模型估计算子在各形状下的算力与带宽约束。ProtoBridge 在 H200 NVLink4 和 C500 MetaXLink 上分别报告 17.8\% 和 10.3\% 的通信时延平均误差。串行区段的整机误差与各段占时有关，并行区段则取决于实际关键路径。LLMServingSim 2.0 的 0.95\% 涵盖论文所测配置的性能、显存与功耗等指标，rLLM 将实际服务栈引入硬件评估。比较这些方法时，可在同一留出负载上分别评价请求吞吐、TTFT 与 TPOT\cite{llmviewer,protobridge,llmserv,rllm}。
+
+\subsection{同条件标定与剩余优化空间}\label{sec:matched-margin}
+给定硬件和负载，先看拟采用的优化改变了哪个约束。表~\ref{tab:matched-four} 固定活跃批量 $B=64$、代表性历史长度 $\ell=2{,}304$ 和每条输出 $512$ 个 token。表中每一行都按同一批请求计算，组间只改变前缀复用与解码方式。普通解码由预填充交付首 token，其后执行 $511$ 轮。理想验证每轮最多提交四个后续 token，共执行 $128$ 轮，起草开销按附录~\ref{app:h800calc} 计入算力分项。
+\par\medskip\noindent
+\begin{minipage}{\linewidth}\centering\small
+\captionof{table}{同一八卡 H800 算例的四种工作点。后三列单位均为万输出 token/s。}\label{tab:matched-four}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+解码方式 & 复用长度 $H$ & 算力分项 & 解码读取分项 & 两项取小\\
+\midrule
+普通解码 & 0 & 21.27 & 9.01 & 9.01\\
+普通解码 & 1,536 & 50.40 & 9.01 & 9.01\\
+理想三位置草稿验证 & 0 & 21.17 & 35.97 & 21.17\\
+理想三位置草稿验证 & 1,536 & 49.85 & 35.97 & 35.97\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\par\medskip
+普通解码按每轮读取一次权重、每条独立扫描一次历史 KV 计算，平均每个交付输出需读取 $297.41$ MB。固定批量、历史长度和读取方式后，复用输入前缀提高了算力分项，读取分项仍为 $9.01$ 万。对理想验证，两种读取分摊到更多提交位置，每输出降至 $74.50$ MB。此时无复用场景先达到算力上限，长前缀复用场景先达到读取上限。表中的活跃批量、验证轮数和读取假设共同决定了这次瓶颈转移。
+
+\textbf{从实测确定需要省下的字节。} 设实测每输出显存流量为 $d_0$，其中某一类读写占比为 $f$。候选方案能省去这类流量的比例为 $s$；当其余读写维持原值时，新流量为 $d_0(1-fs)$。给定整机带宽 $C_B$ 和目标输出吞吐 $x_\star$，候选需满足
+\begin{equation}
+ f s\ \ge\ 1-\frac{C_B}{x_\star d_0}.
+ \label{eq:matched-bytes}
+\end{equation}
+按本次长前缀热缓存观测，TP1 和 TP4 的 $d_0$ 分别为 $280$ 与 $316$ MB/输出。进入 $89.33$ MB/输出的目标预算，分别至少需要节省 $190.67$ 与 $226.67$ MB/输出，即削减总流量的 $68.1\%$ 与 $71.7\%$。例如，若某路径仅占 TP4 热缓存总流量的一半，完全消去该路径后仍有 $158$ MB/输出，超过目标预算。由逐阶段计数取得 $f$，再以成对回放取得 $s$，即可判断单项优化能否跨过这个带宽门槛。实现引入草稿读取、写回或跨卡搬运时，应将新增工作分别计入实际占用的资源。
+
+\textbf{从候选工作点计算提速范围。} 固定总卡数、生成质量、请求轨迹、缓存预热与输出计数方法。在相同的服务边界上测得基线 $X_0>0$，以 $X_{\rm best}$ 记包含基线在内的已测配置最高吞吐，以 $U_{\mathcal A}$ 记整个可行候选集合 $\mathcal A$ 的解析上界。由式~\eqref{eq:uone} 可得剩余可优化量的区间
+\begin{equation}
+ X_{\rm best}-X_0\ \le\ X^\star_{\mathcal A}-X_0\ \le\ U_{\mathcal A}-X_0 .
+ \label{eq:matched-margin}
+\end{equation}
+左端表示已有回放实现的增量，右端表示该候选集合允许的最大增量。除以 $X_0$ 可得相对增幅。部署预测所需的有效算力和带宽可从一组独立的批量、序列长度和精度组合标定，再用留出的负载核对绝对吞吐及配置排序。表~\ref{tab:matched-four} 给出的两项上限对应固定 $B$ 和既定实现；第~\ref{sec:obs} 节的在途数 $c$ 由客户端控制，实际解码批量随调度轮变化。将两者对照时，应按真实每轮批量、历史长度和交付数重算分项。
+
+\Needspace{10\baselineskip}\subsection{时延约束下的可持续容量}\label{sec:slo-capacity-check}
+单实例验证既要看每秒完成了多少请求，也要看其中多少条同时满足时延要求。对等长输出，记 $p_c$ 为并发 $c$ 时\emph{成功请求中}同时满足规定门槛的比例。每条交付 $N$ 个输出，则达标请求率为 $p_cX_{\rm inst}(c)/N$。两档并发 $c_1,c_2$ 都有成功请求、且 $p_{c_1}>0$ 时，增加并发能提高达标请求率的条件为
+\begin{equation}
+ \frac{p_{c_2}}{p_{c_1}}>
+ \frac{X_{\rm inst}(c_1)}{X_{\rm inst}(c_2)} .
+ \label{eq:matched-goodput}
+\end{equation}
+在 TP4 冷缓存实验中，$c=128$ 与 $256$ 时，每条输出 $512$ 个 token，成功请求率分别约为 $18.96$ 和 $21.16$ 请求/s。由式~\eqref{eq:matched-goodput}，较高并发的 $p_{256}$ 须大于 $0.8962\,p_{128}$，才有更多达标请求完成。这个分界值可以直接从吞吐计算。实测记录给出了 TTFT 中位数和 TPOT 汇总值；计算 $p_c$ 还需把每条请求的 TTFT、TPOT 和 E2E 与对应门槛逐一核对。失败与超时另计入式~\eqref{eq:goodput} 中\emph{全部发起请求}的联合达标率。
+
+上线容量按固定到达轨迹回放。以相同请求顺序和长度分布逐档提高到达率，保留预热后的整个测量窗口，并追踪窗口内发起的请求直至完成或超时。每档记录实际发起率、成功率、联合达标率、达标请求/s 与排队长度随时间的变化。若相邻两档中的低档可持续满足目标、高档出现持续积压或联合达标率低于门槛，则在两档间加密测试。最终报告在重复回放中持续达标的最高已测到达率，同时列出相邻的首个超标工作点及首先触及的时延门槛。长短输出混合时，达标输出吞吐按各达标请求的实际输出长度加总。
 
 \clearpage
 \section{结论}\label{sec:conclusion}
+\begin{center}
+\begin{minipage}{\linewidth}\centering
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[guide node,text width=43mm] (a) at (-50,0) {\guidentitle{首 token 目标}\\[2pt]\guidendetail{输入复用、驻留、排队\\观察命中位置与 TTFT}};
+\node[guide node,text width=43mm] (b) at (0,0) {\guidentitle{续写间隔目标}\\[2pt]\guidendetail{并行宽度与并发\\观察 TPOT 与轮时}};
+\node[guide node,text width=43mm] (c) at (50,0) {\guidentitle{整机吞吐目标}\\[2pt]\guidendetail{组合副本与显存预算\\换算每卡产出及流量}};
+\node[guide key,text width=111mm] (d) at (0,-28) {\guidentitle{在同一到达轨迹下选择服务配置}\\[2pt]\guidendetail{固定卡数与任务质量，比较满足时延门槛的请求/s 与输出 token/s}};
+\draw[guide bus] (a.south) -- (a.south |- 0,-14);
+\draw[guide bus] (b.south) -- (b.south |- 0,-14);
+\draw[guide bus] (c.south) -- (c.south |- 0,-14);
+\draw[guide bus] (a.south |- 0,-14) -- (c.south |- 0,-14);
+\draw[guide edge] (d.north |- 0,-14) -- (d.north);
+\end{tikzpicture}
+\captionof{figure}{从实测结果作部署选择。首 token、后续生成和单位资源预算共同约束可承载的业务到达率。}\label{fig:guide-decision}
+\end{minipage}
+\end{center}
+
 固定模型、质量和硬件后，推理服务的吞吐上限可以从交付一个输出所需的运算、显存读写和定向通信量计算。共享资源上的工作先加总，独立资源各自给出上限，最小值约束整机吞吐。模型或精度发生变化时，以同一任务质量门槛筛选候选，再将改变后的矩阵、状态和通信量代回总式。
 
 H800 数据给出了两项直接的部署判断。首先，增加并行宽度可缩短生成间隔，但每卡产出随工作点变化。在同一实例并发 128 下，TP4 的 TPOT 为 10.1 ms，TP1 为 22.6 ms；按卡数分摊，TP1 每卡交付 4,657 输出 token/s，TP4 为 2,427。选择布局，应先固定整机到达流量和时延门槛，再比较达标请求/s。其次，实际驻留的共享前缀同时改善首 token 时延和总吞吐。对每条命中 1,536 个位置的请求，三种并行布局均取得 1.65 至 1.74 倍的吞吐收益；重用间隔增大后，命中可能消失。
@@ -799,6 +1338,25 @@ H800 数据给出了两项直接的部署判断。首先，增加并行宽度可
 \renewcommand{\thesubsection}{\Alph{section}.\arabic{subsection}}
 \renewcommand{\theequation}{\Alph{section}.\arabic{equation}}
 \section{八卡 H800 的吞吐演算与实测明细}\label{app:h800calc}
+\begin{center}
+\begin{minipage}{\linewidth}\centering
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[guide node,text width=65mm] (a) at (-40,0) {\guidentitle{A.1–A.3　理论输入}\\[2pt]\guidendetail{设备峰值、模型层数、矩阵形状与验证轮}};
+\node[guide node,text width=65mm] (b) at (40,0) {\guidentitle{A.6　实验输入}\\[2pt]\guidendetail{冷缓存、前缀复用及 HBM 采样工作点}};
+\node[guide node,text width=65mm] (c) at (-40,-24) {\guidentitle{A.4–A.5　目标反推与容量}\\[2pt]\guidendetail{求复用长度、批量、提交数与分项上限}};
+\node[guide node,text width=65mm] (d) at (40,-24) {\guidentitle{A.6　按实例统一分母}\\[2pt]\guidendetail{合计各卡流量，按相同部署假设折算容量}};
+\node[guide key,text width=101mm] (e) at (0,-48) {\guidentitle{在相同单位下比较}\\[2pt]\guidendetail{GFLOP／输出、MB／输出、输出 token/s}};
+\draw[guide edge] (a.south) -- (c.north);
+\draw[guide edge] (b.south) -- (d.north);
+\draw[guide bus] (c.south) -- (c.south |- 0,-36);
+\draw[guide bus] (d.south) -- (d.south |- 0,-36);
+\draw[guide bus] (c.south |- 0,-36) -- (d.south |- 0,-36);
+\draw[guide edge] (e.north |- 0,-36) -- (e.north);
+\end{tikzpicture}
+\captionof{figure}{附录的两条计算路径。左侧由硬件与模型推出理论预算，右侧由实例记录还原单位输出消耗。}\label{fig:guide-appendix}
+\end{minipage}
+\end{center}
+
 \subsection{模型参数、计算精度与计数单位}
 Qwen3-8B 为稠密因果解码器。下文以一次乘加等于 $2$ FLOP 计数；GB、TB、GFLOP、PFLOP 分别采用十进制。设备取八张 H800 SXM 80 GB，设权重、计算与 KV 均按既定 FP8 方案执行，所有卡均匀分片。稠密计算使用产品规格中带结构化稀疏数值的一半。全机峰值预算为
 \begin{equation}
@@ -1170,7 +1728,7 @@ $H=0$ 和 $1{,}536$ 时，结果分别为 74.45、31.41 GFLOP/输出。按八卡
 式~\eqref{eq:h8-read} 的每轮权重摊销量取决于解码活跃序列数 $B_j$；固定等长 $B=64$ 时，读预算要求每轮平均至少提交约 3.34 个后续 token。实测的 $c=128$ 是客户端在途数，资源分解还需逐轮的 $B_j$ 和实际 HBM 流量。将单轮解码的权重及 KV 估算与整段服务读写的差额记为余量，可用分阶段计数进一步区分预填充、激活、KV 写入与其他流量。
 
 
-\clearpage\phantomsection\addcontentsline{toc}{section}{参考文献}
+\par\bigskip\Needspace{8\baselineskip}\phantomsection\addcontentsline{toc}{section}{参考文献}
 \begin{thebibliography}{99}
 \small\linespread{1.02}\selectfont\setlength{\itemsep}{0pt}\setlength{\parsep}{1pt}\raggedright
 \bibitem{h800run} \href{https://github.com/Sunhuahai/llm-inference-theory/blob/de8b154ff27aafccdc954252e33cc703fa5cde1c/upload/%E5%90%9E%E5%90%90%E4%B8%8A%E9%99%90%E9%AA%8C%E8%AF%81%E5%AE%9E%E9%AA%8C%E7%BB%93%E6%9E%9C.md}{《吞吐上限验证实验结果》。Qwen3-8B，H800，vLLM 0.34.0。项目实验记录，2026 年 12 月 2 日，版本 de8b154。}
