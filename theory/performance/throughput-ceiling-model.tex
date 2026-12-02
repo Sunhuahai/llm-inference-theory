@@ -48,7 +48,7 @@ subsubsection={format=\normalsize\bfseries,beforeskip=10pt plus 2pt,afterskip=4p
 \begin{center}
 {\fontsize{18}{24}\selectfont\bfseries 大语言模型推理服务吞吐量的理论上限\par}
 \vspace{5pt}
-{\fontsize{12}{16}\selectfont 资源方程、优化策略与服务配置\par}
+{\fontsize{12}{16}\selectfont 资源上界、优化策略与部署决策\par}
 \end{center}
 
 
@@ -56,11 +56,11 @@ subsubsection={format=\normalsize\bfseries,beforeskip=10pt plus 2pt,afterskip=4p
 \begin{center}
 \begin{minipage}{\linewidth}\centering
 \begin{tikzpicture}[x=1mm,y=1mm]
-\node[guide key,text width=99mm] (a) at (0,0) {\guidentitle{\hyperref[sec:theory]{第一章　统一吞吐上限模型\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:theory}\,页}}}\\[2pt]\guidendetail{每交付一个输出，各项资源分别能负担多少工作？}};
+\node[guide key,text width=99mm] (a) at (0,0) {\guidentitle{\hyperref[sec:theory]{第一章　统一吞吐上限模型\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:theory}\,页}}}\\[2pt]\guidendetail{给定候选范围，哪些目标能在拿到机器前排除？}};
 \node[guide node,text width=64mm] (b) at (-37,-29) {\guidentitle{\hyperref[sec:strategies]{第二章　优化策略\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:strategies}\,页}}}\\[2pt]\guidendetail{六类、五十项策略如何改变单位工作量？}};
 \node[guide node,text width=64mm] (c) at (37,-29) {\guidentitle{\hyperref[sec:vllm-parameters]{第三章　vLLM 参数\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:vllm-parameters}\,页}}}\\[2pt]\guidendetail{遇到哪类瓶颈，应调整什么、如何验证？}};
-\node[guide key,text width=100mm] (d) at (0,-58) {\guidentitle{\hyperref[sec:cases]{第四章　H800 服务实测与理论预算\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:cases}\,页}}}\\[2pt]\guidendetail{以并发、并行宽度和前缀复用对照，检验资源预算}};
-\node[guide node,text width=64mm] (e) at (-37,-86) {\guidentitle{\hyperref[sec:conclusion]{第五章　部署结论\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:conclusion}\,页}}}\\[2pt]\guidendetail{在给定时延目标下，选布局、定并发}};
+\node[guide key,text width=100mm] (d) at (0,-58) {\guidentitle{\hyperref[sec:cases]{第四章　H800 服务实测与理论预算\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:cases}\,页}}}\\[2pt]\guidendetail{用 H800 实测核对预算，以仿真与独立回放检验预测}};
+\node[guide node,text width=64mm] (e) at (-37,-86) {\guidentitle{\hyperref[sec:conclusion]{第五章　部署结论\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{sec:conclusion}\,页}}}\\[2pt]\guidendetail{继续优化、换模型、加卡或升级互连}};
 \node[guide node,text width=64mm] (f) at (37,-86) {\guidentitle{\hyperref[app:h800calc]{附录 A　H800 演算与明细\hspace{3pt}{\normalfont\scriptsize 第\,\pageref*{app:h800calc}\,页}}}\\[2pt]\guidendetail{从模型尺寸、原始工作点复算结果}};
 \draw[guide bus] (a.south) -- (a.south |- 0,-14.5);
 \draw[guide bus] (b.north |- 0,-14.5) -- (c.north |- 0,-14.5);
@@ -80,9 +80,9 @@ subsubsection={format=\normalsize\bfseries,beforeskip=10pt plus 2pt,afterskip=4p
 \end{center}
 
 \medskip
-\noindent\textbf{摘要}\quad 给定硬件、模型和请求负载，每交付一个输出 token 所需的运算量、显存流量及链路传输量，分别决定算力、显存带宽和互连带宽所允许的吞吐；其中最紧的一项给出整机吞吐的上界。本文给出从该上限推至请求吞吐、时延与达标容量的统一公式，按资源消耗整理 50 项优化策略，并给出 vLLM 参数的成对评估方法。
+\noindent\textbf{摘要}\quad 给定硬件、模型和请求负载，每交付一个输出 token 所需的运算量、显存流量及链路传输量，分别决定算力、显存带宽和互连带宽所允许的吞吐；其中最紧的一项给出整机吞吐的上界。在固定模型与固定任务质量两个范围内，本文分别讨论规格所能排除的目标、具体部署的预计吞吐，以及给定时延条件下已经验证的容量。50 项优化策略与 vLLM 参数按其改变的资源项展开。
 
-八卡 H800 的算例以每秒 30 万个输出 token 为目标，对应整机每输出 52.77 GFLOP 和 89.33 MB 的预算。Qwen3-8B 单实例实测显示，在每实例 128 条在途请求下，每请求复用 1,536 个前缀位置，使 TP1、TP2、TP4 的吞吐分别达到冷缓存的 1.74、1.69、1.65 倍。对 TP4 冷缓存，将在途并发从 128 加至 256，吞吐提高 11.6\%，而 TPOT 从 10.1 增至 20.1 ms。两组对照分别说明，前缀驻留决定可省下的工作量，业务时延目标决定可采用的工作点\cite{h800run}。
+八卡 H800 的目标若为每秒 30 万输出 token，单个输出的算力和显存流量预算分别为 52.77 GFLOP 和 89.33 MB。以 Qwen3-8B、冷缓存、输入 2,048、输出 512 的标准稠密 FP8 路径为例，单计前 35 层的预填充线性投影，已给出每秒 29.31 万个输出的上界。改变前缀复用条件后，应重新求界；在每实例并发 128、实际复用 1,536 个输入位置时，TP1、TP2、TP4 的实测吞吐分别达到各自冷缓存的 1.74、1.69、1.65 倍。Uni3Sim 的算子与调度模型适合解释候选间的差异。是否继续为同一模型优化，最终取决于同口径实测与有效上界之间还容许多大增幅\cite{p20,p22,h800run,uninewarch}。
 
 \medskip
 \noindent\textbf{本文的计量口径}\quad 文中吞吐若标为“输出 token/s”，分子只计模型实际交付的输出。TTFT 为从发出请求到收到首个 token 的等待时间，TPOT 为首 token 到达后每个后续 token 的平均间隔。TP1、TP2、TP4 分别表示单个实例使用 1、2、4 张 GPU 进行张量并行。
@@ -104,6 +104,11 @@ subsubsection={format=\normalsize\bfseries,beforeskip=10pt plus 2pt,afterskip=4p
 \draw[guide bus] (d.north |- 0,-35) -- (e.north |- 0,-35);
 \draw[guide edge] (d.north |- 0,-35) -- (d.north);
 \draw[guide edge] (e.north |- 0,-35) -- (e.north);
+\node[guide key,text width=104mm] (j) at (0,-70) {\guidentitle{1.5　从上界作工程判断}\\[2pt]\guidendetail{筛除不可行候选、计算剩余增幅、核验外部声明}};
+\draw[guide bus] (d.south) -- (d.south |- 0,-58.5);
+\draw[guide bus] (e.south) -- (e.south |- 0,-58.5);
+\draw[guide bus] (d.south |- 0,-58.5) -- (e.south |- 0,-58.5);
+\draw[guide edge] (j.north |- 0,-58.5) -- (j.north);
 \end{tikzpicture}
 \captionof{figure}{统一模型的推导关系。上方给出资源和计量单位，下方分别说明指标与优化如何从同一总式导出。}\label{fig:guide-theory}
 \end{minipage}
@@ -373,6 +378,65 @@ Llama 3.1 70B &320&142.27&149.74&179.85\\\bottomrule
 \end{equation}
 由每轮实际加载分片得到式\,\eqref{eq:mech-hbm} 中的新 $W_{\rm rd}$。KV 量化相应更新式\,\eqref{eq:mech-skv} 的 $b_{\rm kv}$，加上尺度访存及转换开销；释放的空间按式\,\eqref{eq:mech-residency} 重新求可行批量。结构化剪枝或更换模型则更新实际矩阵形状、KV 结构、计算精度及可执行内核。vLLM 的 \texttt{--quantization} 和 \texttt{--kv-cache-dtype} 分别控制两类表示。质量通过后，在相同任务上分别报告资源变化及达标吞吐；更换分词器时，以同批原始请求和相同质量要求比较请求/s，并用同一参考分词器重计交付输出；各自的模型 token 数用于资源核算。代表性方法参见 AWQ\cite{p23} 与 KIVI\cite{p24}。
 
+
+\subsection{购机前的筛选与优化决策}\label{sec:decision-bound}
+\subsubsection{从公开规格排除不可行配置}\label{sec:prehardware}
+设目标为 $x$ 个交付输出 token/s。事前计算需要两类方向相反的证据：一类给出资源能力的上界 $C_r^+$，另一类给出每个输出必需工作量的下界 $d_r^-$。二者使用相同的精度、计量单位和物理接口。矩阵运算按允许的算法与稀疏模式计数；显存字节只在越过 HBM 接口时计数；跨卡数据则按必须经过的定向链路或网络割集计数。对某一资源，若候选允许的方法能避开该项工作，可暂将其下界取零，仍用其他已有依据的项筛选。
+
+\Needspace{8\baselineskip}\textbf{输入有取值范围时的排除条件。}
+令 $\mathcal A$ 为所考察的配置集合，$z\in\mathcal Z$ 记录规格与负载仍允许的取值，例如最大运行频率、可用链路数、前缀复用率。把可行集合放宽为 $\widetilde{\mathcal A}\supseteq\mathcal A$，在有利条件下求
+\begin{equation}
+ U^{+}_{\mathcal A} =
+ \sup_{\theta\in\widetilde{\mathcal A},\,z\in\mathcal Z}
+ \ \min_{r:\,d_r^-(\theta,z)>0}
+      \frac{C_r^+(\theta,z)}{d_r^-(\theta,z)} .
+ \label{eq:pre-screen}
+\end{equation}
+无正工作量下界时该最小值按 $+\infty$ 计。任何覆盖该上确界的、可计算的更大值也可用于筛选。若 $x>U^{+}_{\mathcal A}$，集合中每个配置均可排除；若 $x\le U^{+}_{\mathcal A}$，该目标保留为待核验候选。算力与带宽能否在同一工作点同时兑现，会影响后者的结果。硬件规格须能覆盖承诺的功耗、频率及指令模式。微基准测得的最高速率适合校准执行时间；若将其用于排除，更高效内核也必须受该速率约束。
+
+对固定质量的一层，评测尚未完成的模型可全部放入筛选集合，所得上界较宽，但不会漏掉可能达标的候选。若只对若干已列名模型逐一求界，则结论对应这份清单。要推广到任意同等质量的模型，还需证明该任务在给定输出契约下共同需要的最小工作量。相同质量本身不能推出相同参数量、读写量或推理步数。
+
+\textbf{单向链路的筛选算例。}
+考察一种分池设计，32 层解码器每层有 8 个 KV 头、头维 128，以每元素 2 字节存储键和值。每条请求输入 2,048 个位置、输出 512 个 token。约定接收池从空缓存起步，按原格式完整接收这些位置的 KV，不在本地重算；所有请求穿过同一割集，所有可用路由在该方向的合计容量至多 32 GiB/s。由张量形状和字节表示直接得到
+\begin{align}
+ V_{\rm req}
+ &=2\times32\times8\times128\times2\times2{,}048
+   =256\ \text{MiB/请求},\label{eq:cut-bytes}\\
+ R&\le\frac{32\ \text{GiB/s}}{0.25\ \text{GiB/请求}}
+       =128\ \text{请求/s},\qquad X_{\rm out}\le 128\times512=65{,}536\ \text{输出 token/s}.
+ \label{eq:cut-ceiling}
+\end{align}
+这里 MiB 和 GiB 分别表示 $2^{20}$ 和 $2^{30}$ 字节。每秒八万个输出需要 $80{,}000/512=156.25$ 请求/s，对应至少 $39.0625$ GiB/s 的同向有效载荷。任意排队顺序、分块或通信计算重叠都须传送同样多的字节，因此可以在订购硬件之前排除这套拓扑及传输约定。若交接前已有部分 KV 驻留、允许压缩或在接收池重算，应重列传输量以及相应算力。若新链路提供更大单向容量，还应核对两池其余约束。这是一个规格设计例，H800 的实测和折算见第~\ref{sec:cases} 节。
+
+\subsubsection{用剩余空间决定继续调优、换模型或扩硬件}\label{sec:stop-or-expand}
+到机后取得同一任务、同一到达轨迹和计量窗口下的可重复吞吐。设 $L>0$ 是一套可部署配置经独立复测得到的吞吐下界，$U^+$ 是同一指标、同一可行集合的有效上界。在确定性界限下，或在 $L$ 所声明的统计覆盖水平下，当前配置与集合内最优值之间的相对增幅最多为
+\begin{equation}
+ S_{\rm remain}-1\ \le\ \frac{U^+}{L}-1 .
+ \label{eq:stop-gap}
+\end{equation}
+$L/U^+$ 衡量已交付吞吐占该上界的比例。若该比值为 $95\%$，同范围内剩余的相对增幅至多为 $1/0.95-1=5.26\%$。团队可事先用开发成本与业务收益确定值得投入的最小增幅 $\delta$；只要 $U^+/L-1\le\delta$，这一轮调优在其评价指标上即可收束。上界较松时，大差距只能说明仍需查明原因：可以收紧必要工作量，也可以用成对实验提高已验证下界。考核达标请求/s 时，$L$ 取满足同一质量、时延及稳定性要求的实测值，$U^+$ 采用相同交付单位和成功条件下有效的上界。
+
+\textbf{为硬件升级计算可以抬高多少上界。}
+先固定部署和通信需求，令 $u_e=C_e/d_e$ 为一处互连约束，$u_{-e}$ 为其余所有资源上界中的最小者。若升级仅将这处容量提高为原来的 $k$ 倍，且其他条件保持相同，则该工作点的资源上界变为
+\begin{equation}
+ U'(k)=\min\{k u_e,u_{-e}\},\qquad
+ U=\min\{u_e,u_{-e}\}.
+ \label{eq:interconnect-whatif}
+\end{equation}
+若 $u_e<u_{-e}$，互连升级最多把此资源上界提高到 $u_{-e}$，先由此反推所需单向带宽。若 $u_e\ge u_{-e}$，应先判断通信是否占用首 token 或续写的关键路径；通信时间缩短可能改善时延、减少实际吞吐与原有上界之间的距离。选用 NVLink、交换网络或跨节点网络时，应逐方向核对端口、路由和并发通信的共享链路；NCCL 的算法带宽与总线带宽有各自的归一方式\cite{p14}。
+
+加卡同时改变可驻留容量、分片宽度、副本数与跨卡通信量，应按新拓扑重算各候选的 $d_r$、$C_r$ 和达标容量。更换模型或精度先在相同任务与质量门槛下验证，再比较同一交付单位的输出及成本。式~\eqref{eq:interconnect-whatif} 的分项敏感性和第~\ref{sec:matched-margin} 节的实测增量共同决定下一轮投入哪个方向。
+
+\subsubsection{核验外部吞吐与加速比声明}\label{sec:claim-audit}
+一条可核验的声明至少要能还原新的绝对吞吐。记录基线和候选使用的卡数、型号与拓扑，模型、数值精度、采样与质量，输入和输出长度、前缀复用、到达方式及负载构成，再对齐计时起止、成功率和时延门槛。两组输出均按同一分词器计数。离线饱和回放和带尾时延约束的在线服务分别比较；MLPerf Inference 也按场景与质量条件组织性能结果\cite{boundmlperf}。
+
+若声明将基线吞吐 $X_0$ 提高到其 $s$ 倍，对应的候选吞吐为 $sX_0$。测量随运行波动时，可直接复核候选的绝对吞吐；若只有倍率，则给基线及倍率建立联合覆盖的下端 $L_0$ 和 $s_-$。各量为正时，候选绝对吞吐下端可取 $L_{\rm claim}=s_-L_0$。独立的两组百分位端点不能自动提供所需的联合覆盖率，应使用配对回放或明确控制联合误差。事先给定置信水平、以独立运行或轨迹为复测单位，并另计计数和时钟的系统误差。核验判据为
+\begin{equation}
+ L_{\rm claim}>U^{+}_{\rm claim}
+ \quad\Longrightarrow\quad
+ \text{声明的数值与所列条件不相容}.\label{eq:claim-exclude}
+\end{equation}
+其中 $U^{+}_{\rm claim}$ 覆盖对方允许采用的实现和仍可能成立的有利条件。沿用本节的链路算例，若基线的可靠下端为 40,000 输出 token/s，且对方声称同条件下至少达到其两倍，则隐含吞吐至少为 80,000，超过 65,536 的交接上界。若对方启用了接收池缓存，便应查其实际跨池字节数并重算。若声明超过的是模拟器对某种实现的预测，则该结果首先检验预测所用的内核、调度与负载假设。正式对照分别列出可重复测量、模拟预测与守恒上界，便于追溯差异出在哪一项。
 
 \clearpage
 \section{优化策略的资源方程与适用条件}\label{sec:strategies}
@@ -1140,8 +1204,8 @@ $\widehat m$ 表示每个参与序列每轮平均交付几个 token。$X_{\rm de
 \draw[guide bus] (c.south) -- (c.south |- 0,-40);
 \draw[guide bus] (a.south |- 0,-40) -- (c.south |- 0,-40);
 \draw[guide edge] (d.north |- 0,-40) -- (d.north);
-\node[guide node,text width=65mm] (e) at (-37.5,-77) {\guidentitle{4.5　对照历史与公开评测}\\[2pt]\guidendetail{算子计时、整机预测与服务时延}};
-\node[guide node,text width=65mm] (f) at (37.5,-77) {\guidentitle{4.6–4.7　标定与容量}\\[2pt]\guidendetail{工作量节省、剩余空间与达标请求率}};
+\node[guide node,text width=65mm] (e) at (-37.5,-77) {\guidentitle{4.5　仿真与独立核验}\\[2pt]\guidendetail{Uni3Sim、算子计时、服务回放}};
+\node[guide node,text width=65mm] (f) at (37.5,-77) {\guidentitle{4.6–4.7　上界与容量}\\[2pt]\guidendetail{事前筛选、到机标定与时延容量}};
 \draw[guide bus] (d.south) -- (d.south |- 0,-64);
 \draw[guide bus] (e.north |- 0,-64) -- (f.north |- 0,-64);
 \draw[guide edge] (e.north |- 0,-64) -- (e.north);
@@ -1224,7 +1288,7 @@ TP4 & 9,709 & 1,457 & 10.1 & 2,427.3\\\bottomrule
 
 同一份提示词再次到达时，收益还取决于中间流量。TP1 的全提示重复波在插入另一批请求后出现零命中，紧邻重复时恢复命中。重复输入与同一批请求共享固定前缀，对驻留空间的要求不同。因此，选择缓存容量与路由策略时，应同时给出提示词重用间隔、命中 token/请求和 TTFT。提高缓存预算能否带来收益，可由固定重用间隔下的成对实验检验。
 
-\subsection{显存流量及其与目标的距离}\label{sec:exp-band}
+\Needspace{10\baselineskip}\subsection{显存流量及其与目标的距离}\label{sec:exp-band}
 八卡达到 $300{,}000$ 输出 token/s 时，每交付一个输出允许全部 GPU 合计读写 $89.33$ MB。实测带宽表以每卡带宽除以所属实例的输出速率得到 $d_{g|{\rm inst}}$。令 $b_g$ 为该卡同窗的平均带宽，则实例总流量强度为
 \begin{equation}
  d_{\rm inst}=\frac{\sum_{g=1}^{k}b_g}{X_{\rm inst}}
@@ -1239,7 +1303,32 @@ TP4 & 9,709 & 1,457 & 10.1 & 2,427.3\\\bottomrule
 投机解码的两次启动均在实例加载阶段被外部信号中止。现有 H800 生成数据对应普通解码。投机方案的收益取决于实测的每轮提交数、验证耗时和每个交付 token 的 HBM 流量。
 
 
-\subsection{历史算例与公开评测}
+\subsection{仿真方法、历史算例与独立验证}\label{sec:simulation-evidence}
+\subsubsection{Uni3Sim 的预测对象与验证范围}\label{sec:uninew}
+对于相同的请求轨迹，较快的内核会使某些请求提前完成，改变下一轮等待队列、活跃序列和批量。因此，把基线中的所有算子耗时缩短同一比例，并不能确定新配置的整机吞吐。Uni3Sim 的价值在于让将任务完成事件反馈给调度器，预测一个具体方案在特定负载下可以交付多少输出。本文的资源上界由式~\eqref{eq:master} 的资源守恒关系给出，两者可以独立核对。本文按项目提交 \texttt{ec4c797} 核查其接口与证据\cite{p46,uninewserv}。
+
+\noindent\textbf{从请求到一条可检查的时间线。} 给定到达时刻、输入与输出长度、模型结构、实例布局和拓扑，服务层生成各卡执行的算子描述、集合通信和 KV 迁移及其依赖。算子模型依据形状、精度、切块与硬件资源预测执行时间。独立资源上的工作可以重叠，共用设备、链路或主机资源的工作按占用排队。完成事件再更新调度器，逐次得到请求的首末输出时刻、实例吞吐和关键路径。项目将 ArchPrism、ProtoBridge、HBFrame 分别用于计算、互连与存储研究。对具体组合须逐项查部署路径和验证范围，尤其是并行策略、精度和运行时版本\cite{uninewarch,uninewsite,uninewserv}。
+
+\par\medskip\noindent\begin{minipage}{\linewidth}\centering\small
+\captionof{table}{Uni3Sim 的输入、推断与独立核验。三行对应一次新部署的三个决策时点。}\label{tab:uninew-scope}
+\begin{tabularx}{\linewidth}{@{}p{.19\linewidth}p{.365\linewidth}X@{}}
+\toprule
+已有条件 & 可以回答的问题 & 支撑结论的量 \\ \midrule
+只有规格、模型与负载 & 按解析上界淘汰资源不足的候选。在有对应公开硬件描述和执行路径时，可进一步比较设计方案。 & 峰值和必要工作量给出上界；采用公开硬件参数和行为假设得到的模拟吞吐属于该配置的预测。\\
+有匹配的硬件与软件描述 & 对照共置与分池、两种张量并行宽度或两种组批策略，解释瓶颈如何随流量转移。 & 给定相同到达轨迹，分别取逐请求首末输出、各池队列、每轮序列数、通信和计算的重叠时间。\\
+拿到机器并完成标定 & 在目标负载附近比较预测与独立实测，决定后续配置排序与采购。 & 先以独立微基准取得内存和链路的有效能力，再用留出的服务工作点检验吞吐、时延分位数和候选排名。\\
+\bottomrule
+\end{tabularx}\end{minipage}\par\medskip
+
+\noindent\textbf{哪些输入最容易影响结论。} 一条长度轨迹可以给出预填充与解码的工作量，但只能在已知路由和缓存内容时推断具体副本的命中与驱逐。直接提供命中长度适合回放同一缓存场景；比较两种路由或不同缓存容量时，需要前缀身份与驻留状态。投机接受率同样需要给定的接受轨迹或独立测量。模拟器在虚拟时间中推进模型执行，不生成数值答案。比较量化、剪枝或模型替换时，须从同一业务评价集取得质量结果，再对通过质量门槛的候选比较吞吐\cite{uninewserv}。
+
+公开硬件描述也有两种来源。例如，H200 配置同时包含公开的峰值算力、带宽，以及独立微基准取得的片上时钟和访存参数。公开代码区分由静态约束推得的内核启动布局与提供具体版本启动记录的路径。固定提交列有 A800、H200、C500、910B 等硬件描述，未提供 H800 的专用描述。将 H200 描述中的显存带宽改为 H800 的数值，可以做单因素敏感性分析；要形成 H800 部署预测，还须核对算力与精度、链路拓扑、内核路径和主机调度。独立测得的有效速率用于预测，公开的物理峰值继续用于做上界判断\cite{uninewhw,uninewkernel,uninewserv}。
+
+\noindent\textbf{公开验证可以支持的判断。} ArchPrism 论文在 A800、C500 和 910B 三个平台各自的 883 个算子测试用例上报告分平台平均绝对百分比误差为 7.0\%--13.0\%。在 15 个服务配置中，每个配置对三个请求到达率的误差取平均，平均 TTFT 的误差范围为 0.6\%--21.2\%，平均 TPOT 为 1.0\%--9.4\%。另在八张 H200 上，DeepSeek-R1 的吞吐与 P90 交互速度曲线误差为 2.8\%--10.9\%。论文还给出一个说明调度重要性的工作点：在 910B 上以每秒 4 个请求运行 Qwen3-4B，仅按内核预测会将 TTFT 低估 58.8\%。这些数字评价了各自测试域中的预测精度。核验另一团队的提速时，可用仿真寻找差异最大的环节；裁决同条件物理可行性则比较该声明与独立上界\cite{uninewarch,uninewauthors}。
+
+\noindent\textbf{固定请求、只改入批上限的 CPU 对照。} 为检验该工具能否回答调度问题，本文用仓库的合成样例运行两次。两条请求同时到达，每条输入 4、输出 4 个 token，沿用 Qwen3-4B、A800 描述、贪心生成及同一轮 token 预算，仅把同时接纳的请求上限从 1 调到 2。程序分别输出 8 轮和 4 轮，第二条请求的 TTFT 从 22.53 降至 4.54 ms，而单请求 TPOT 仅从 4.50 变为 4.51 ms。对应模拟输出吞吐为 222.01 和 442.86 token/s。若示例门槛取 TTFT 10 ms、TPOT 5 ms，逐请求重算分别有 1 条和 2 条同时达标。该例中吞吐改善来自两条请求能够同轮推进，真机验收时可以核对批量和第二条请求的首次入批时刻。样例使用合成调度器和 Roofline 定时，程序将 A800 计时标记为未经验证；这些读数用于核对因果关系，设备性能另由独立实测建立\cite{uninewdemo,uninewserv}。
+\subsubsection{算子误差和整机误差的对照}
+
 \paragraph{H800 与 H20 的历史口径}
 原始调研给出的八卡 H800 数字包含不同批量与缓存状态。每卡 $3.35$ TB/s、每批 $3{,}154$ 条序列的历史算例，对应解码读取分项约 $62.16$ 万输出 token/s。取 $3.30$ TB/s 时约为 $61.23$ 万。原材料另列的单卡约 $6{,}400$ 和 $6{,}252$ 输出 token/s 均属其他工作点。其分子和分母须分别记录。 原始调研报告，第 4--13 页\cite{p45}。
 
@@ -1263,6 +1352,19 @@ TP4 & 9,709 & 1,457 & 10.1 & 2,427.3\\\bottomrule
 LLM-Viewer 用解析模型估计算子在各形状下的算力与带宽约束。ProtoBridge 在 H200 NVLink4 和 C500 MetaXLink 上分别报告 17.8\% 和 10.3\% 的通信时延平均误差。串行区段的整机误差与各段占时有关，并行区段则取决于实际关键路径。LLMServingSim 2.0 的 0.95\% 涵盖论文所测配置的性能、显存与功耗等指标，rLLM 将实际服务栈引入硬件评估。比较这些方法时，可在同一留出负载上分别评价请求吞吐、TTFT 与 TPOT\cite{llmviewer,protobridge,llmserv,rllm}。
 
 \subsection{同条件标定与剩余优化空间}\label{sec:matched-margin}
+\subsubsection{只算预填充，能否提前排除冷缓存目标}
+八卡每秒交付 30 万个输出时，算力预算是每输出 $52.77$ GFLOP。先考察一个覆盖普通部署的执行范围：Qwen3-8B 的请求均从冷缓存开始，输入位置逐个经过标准稠密投影，各请求独立执行；矩阵乘全部采用附录所列 FP8 稠密 Tensor Core 路径及其规格峰值。每条输入 $2{,}048$、交付 $512$ 个输出。为使上界尽量有利于候选，只计前 35 个完整层的预填充线性投影；末层、注意力打分、所有解码、通信与调度时间均取零。
+
+式~\eqref{eq:h8-lin} 给出每层投影矩阵的元素数 $P_{\rm lay}=6{,}945{,}767{,}424/36=192{,}937{,}984$。每次标准稠密乘加计两个浮点运算，故
+\begin{align}
+ d_{F,\min}&=2\times35P_{\rm lay}\frac{2{,}048}{512}
+       =54.02263552\ \text{GFLOP/输出},\label{eq:concrete-screen}\\
+ X_{\rm out}&\le\frac{15{,}832\times10^{12}}{54.02263552\times10^9}
+       \simeq 293{,}062\ \text{输出 token/s}.\label{eq:concrete-ceiling}
+\end{align}
+仅预填充的一部分就已超出 $52.77$ GFLOP 的目标预算。仅为这部分运算达到目标，每卡就需约 $2{,}025.85$ TFLOP/s，高于算例采用的 $1{,}979$ TFLOP/s。在这些执行条件下，八卡上的组批、路由或更快互连均无法把冷缓存吞吐推至 30 万。按相同单卡算力反推，所计工作已需要至少 9 张卡；整机仍须覆盖余下运算、流量与并行开销，实际配卡数由完整模型及拓扑决定。若改变稠密计算方式、复用输入状态、缩短输入或改用其他模型，应重列必要工作量。这条结论无需预设批量、解码效率或草稿接受率；表~\ref{tab:matched-four} 则加入了具体解码和读取方式，给出更紧的条件界\cite{p20,p22}。
+
+\subsubsection{四种工作点与可节省的单位成本}
 给定硬件和负载，先看拟采用的优化改变了哪个约束。表~\ref{tab:matched-four} 固定活跃批量 $B=64$、代表性历史长度 $\ell=2{,}304$ 和每条输出 $512$ 个 token。表中每一行都按同一批请求计算，组间只改变前缀复用与解码方式。普通解码由预填充交付首 token，其后执行 $511$ 轮。理想验证每轮最多提交四个后续 token，共执行 $128$ 轮，起草开销按附录~\ref{app:h800calc} 计入算力分项。
 \par\medskip\noindent
 \begin{minipage}{\linewidth}\centering\small
@@ -1295,6 +1397,41 @@ LLM-Viewer 用解析模型估计算子在各形状下的算力与带宽约束。
 \end{equation}
 左端表示已有回放实现的增量，右端表示该候选集合允许的最大增量。除以 $X_0$ 可得相对增幅。部署预测所需的有效算力和带宽可从一组独立的批量、序列长度和精度组合标定，再用留出的负载核对绝对吞吐及配置排序。表~\ref{tab:matched-four} 给出的两项上限对应固定 $B$ 和既定实现；第~\ref{sec:obs} 节的在途数 $c$ 由客户端控制，实际解码批量随调度轮变化。将两者对照时，应按真实每轮批量、历史长度和交付数重算分项。
 
+\subsubsection{算子预测、配置排序与服务验证}\label{sec:methods-tools}
+拿到新机器以前，可以先用模型结构和设备规格排除达不到目标的配置；剩余配置的次序，取决于具体内核、调度和到达过程。工程上需要区分三类结果：由必要工作量推出的约束、由实现模型预测的工作点、独立回放实际达到的工作点。三者使用同一份硬件与请求说明，各自保留数值来源。表~\ref{tab:methods-tools} 给出适合接入各层的公开实现。
+
+\begin{center}
+\begin{minipage}{\linewidth}\centering\small
+\captionof{table}{从规格筛选到容量测量的工具分工。涉及设备数据时，同时记录芯片、拓扑、精度、推理后端与版本。}\label{tab:methods-tools}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.20\linewidth}>{\raggedright\arraybackslash}p{.34\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+方法 & 需要什么输入 & 得到什么结果，如何用于决策 \\\midrule
+Roofline 与本文资源守恒式\cite{roof} &
+资源速率、跨指定存储界面的必要字节、最低运算数。&
+计算各资源允许的吞吐及目标预算。严格筛除采用能力上界与工作量下界；实测持续带宽另用于实现预测。\\[3pt]
+AIConfigurator\cite{p48,mc-aic,mc-dynamo} &
+模型、设备、后端、输入输出长度及并行布局。SILICON 模式查询设备实测库，HYBRID 在未覆盖项使用经验估计。&
+比较共置与分池等候选的算子时间和预计产出。其 SOL 模式给出选定算子模型下的乐观估计；逐请求调度、路由及 KV 驻留需在服务回放中验证。\\[3pt]
+Vidur\cite{p49,mc-vidur} &
+请求到达与长度轨迹、调度方案、MLP 与注意力时长、对应拓扑的集合通信数据。&
+模拟排队、组批、TTFT 与生成时间。新设备可以复用相符的数据表；超出其模型、形状或网络覆盖范围的部分补测后再排序。\\[3pt]
+NCCL Tests 与 Nsight Compute\cite{p14,mc-nsight} &
+实际卡组、消息字节、通信算子与数据类型；指定内核的 HBM 读写计数。&
+测量消息尺寸与通信时长的关系，对照服务时间线找出未被计算掩盖的通信。记录每个输出的实际 HBM 字节以校准访存项。\\[3pt]
+MLPerf LoadGen 的 Server 方法与业务轨迹回放\cite{mc-rules,mc-loadgen} &
+独立于响应速度的到达时刻、代表性样本、质量判据和客户端时间戳。&
+在给定负载与时延目标下寻找持续达标速率。Server 的泊松到达用于可复现对照，业务流量的突发与热点另用实迹检验。\\
+\bottomrule
+\end{tabularx}
+\end{minipage}
+\end{center}
+
+\textbf{首轮标定覆盖三种时间尺度。}
+先从候选工作负载提取短、中、长三类形状。单卡分别测预填充矩阵乘和小批解码，用两个历史长度比较注意力耗时与 HBM 读写；多卡按候选 TP 卡组和实际消息量，测代表性的集合通信及必要的点对点传输。以 AllReduce 为例，若每个 rank 的输入为 $S$ 字节，$n$ 个 rank 耗时 $t$，NCCL Tests 的算法带宽为 $S/t$，归一化总线带宽为 $(S/t)\,2(n-1)/n$。服务预测宜直接查同卡组、同消息尺寸的耗时；若迁移到新互连，应先定位时间线中真正暴露的通信段\cite{p14}。最后用一条完整请求轨迹同时取得排队、轮间空档与到达时刻，定位算子模型尚未计入的等待。以上测点用于起步，形状切换、集体通信算法切换或缓存驻留状态突变处应增补测点。
+
+\textbf{验证配置排序。}
+标定前留出一种完整负载组合，例如长输入与短解码请求混合，并留出一个未参与拟合的并行布局。按独立运行报告各工作点的吞吐相对误差、TTFT 与 TPOT 的绝对误差，再比较最重要的一对候选。设二者在同一轨迹上的达标吞吐差值为 $D=G_B-G_A$。每轮交换 A/B 运行次序，用成对差值估计重复波动。只有差值区间的下端仍高于项目事先约定的最小有意义增量，才将 $B$ 排在 $A$ 之前；若区间跨越该门槛，优先补测造成排序分歧的形状或链路。模拟器已调整过的工作点划回标定集，另取留出点验收。
+
 \Needspace{10\baselineskip}\subsection{时延约束下的可持续容量}\label{sec:slo-capacity-check}
 单实例验证既要看每秒完成了多少请求，也要看其中多少条同时满足时延要求。对等长输出，记 $p_c$ 为并发 $c$ 时\emph{成功请求中}同时满足规定门槛的比例。每条交付 $N$ 个输出，则达标请求率为 $p_cX_{\rm inst}(c)/N$。两档并发 $c_1,c_2$ 都有成功请求、且 $p_{c_1}>0$ 时，增加并发能提高达标请求率的条件为
 \begin{equation}
@@ -1306,22 +1443,46 @@ LLM-Viewer 用解析模型估计算子在各形状下的算力与带宽约束。
 
 上线容量按固定到达轨迹回放。以相同请求顺序和长度分布逐档提高到达率，保留预热后的整个测量窗口，并追踪窗口内发起的请求直至完成或超时。每档记录实际发起率、成功率、联合达标率、达标请求/s 与排队长度随时间的变化。若相邻两档中的低档可持续满足目标、高档出现持续积压或联合达标率低于门槛，则在两档间加密测试。最终报告在重复回放中持续达标的最高已测到达率，同时列出相邻的首个超标工作点及首先触及的时延门槛。长短输出混合时，达标输出吞吐按各达标请求的实际输出长度加总。
 
-\clearpage
+\textbf{汇总读数也能排除部分时延档位。}
+取一档示例要求：至少 $95\%$ 的全部请求在 $500$ ms 内收到首个 token。TP4 冷缓存、并发 128 时，记录给出的 TTFT 中位数为 $1{,}457$ ms。若此中位数与吞吐取自同一波的成功请求总体，至少一半成功请求已超时限。即使把所有未超过首 token 时限的请求都计为联合达标，该波达标请求率也至多为
+\begin{equation}
+ G_{\rm req}\le \frac{9{,}709}{2\times512}\simeq9.48145\ \text{请求/s}.
+ \label{eq:slo-from-median}
+\end{equation}
+在同窗同样本的前提下，可排除\emph{这一配置和并发点}。在同一实例将并发提至 256 后，TTFT 中位数为 477 ms；其余分位数及逐请求 TPOT 决定联合达标比例。判定该档应调出同波逐请求记录，分别复算两档的联合达标率。若原汇总是跨波中位数的平均值，也须回到原始波次重算上述界。门槛改变时，可沿同一请求轨迹重算，得到首 token 要求、后续生成间隔与可承担负载的对应关系。
+
+\subsubsection{时延门槛可选时的容量图}\label{sec:methods-slosurface}
+同一批逐请求时间戳可以支持多种服务等级。令 $u$ 为 TTFT 门槛、$v$ 为逐请求平均 TPOT 门槛、$q$ 为业务希望达到的联合达标比例。对到达率 $\lambda$，记录全部 $n_\lambda$ 条到达及成功指示量 $s_i$（成功为 1，失败、拒绝或超时为 0）。对至少生成两个 token 的任务，同一条请求必须同时满足两项时延要求。令
+\begin{align}
+ \widehat p_\lambda(u,v)
+ &=\frac{1}{n_\lambda}\sum_{i=1}^{n_\lambda}
+ {\bf1}\{s_i=1,\ \mathrm{TTFT}_i\le u,\ \mathrm{TPOT}_i\le v\},
+ \label{eq:methods-joint}\\
+ \widehat\Lambda(u,v;q)
+ &=\max\{\lambda\in\mathcal L:\
+ \text{队列稳定，且}\ p_\lambda^{\rm low}(u,v)\ge q\}.
+ \label{eq:methods-surface}
+\end{align}
+$\mathcal L$ 是实际回放的到达率集合，$p_\lambda^{\rm low}$ 是联合达标率的单侧置信下界。对单 token 请求只考核适用的时延项，质量门槛与可用性要求对所有请求共同生效。所有负载点均未通过时，报告最低已测负载及其结果；所有点均通过时，最高点给出已验证可承载的速率，并继续向上探测饱和区。该表随 $u,v$ 放宽而单调不减；首 token 与续写间隔应对同一请求联合判定，两个边际百分位数不足以还原联合达标率。
+
+建议以实测分布的若干代表性 TTFT、TPOT 取值构成网格，每格给出最高达标的到达率（请求/s）和该档实交付的达标输出 token/s，同时注明考核比例 $q$、请求组合与重复次数。格点阈值用于展示容量对时延的敏感性，最终业务门槛可由需求方在图上选定。若到达依赖成簇，置信区间按独立回放或时间块计算，同一组重复样本用于所有格点，并采用随门槛放宽而单调的估计。若根据容量图选定正式服务档位，应冻结所选门槛与到达率，以独立回放确认，或对整张网格构造同时置信下界。现有 H800 表给出了各波吞吐、TTFT 中位数和 TPOT 汇总值；绘制完整容量图还需要每条请求的到达、首 token、末 token、输出长度与失败状态，以及各档的队列时间序列。
+
+\Needspace{24\baselineskip}
 \section{结论}\label{sec:conclusion}
 \begin{center}
 \begin{minipage}{\linewidth}\centering
 \begin{tikzpicture}[x=1mm,y=1mm]
 \node[guide node,text width=43mm] (a) at (-50,0) {\guidentitle{首 token 目标}\\[2pt]\guidendetail{输入复用、驻留、排队\\观察命中位置与 TTFT}};
 \node[guide node,text width=43mm] (b) at (0,0) {\guidentitle{续写间隔目标}\\[2pt]\guidendetail{并行宽度与并发\\观察 TPOT 与轮时}};
-\node[guide node,text width=43mm] (c) at (50,0) {\guidentitle{整机吞吐目标}\\[2pt]\guidendetail{组合副本与显存预算\\换算每卡产出及流量}};
-\node[guide key,text width=111mm] (d) at (0,-28) {\guidentitle{在同一到达轨迹下选择服务配置}\\[2pt]\guidendetail{固定卡数与任务质量，比较满足时延门槛的请求/s 与输出 token/s}};
+\node[guide node,text width=43mm] (c) at (50,0) {\guidentitle{整机吞吐目标}\\[2pt]\guidendetail{单卡产出、互连与显存预算\\换算每卡产出及流量}};
+\node[guide key,text width=111mm] (d) at (0,-28) {\guidentitle{同一契约下对照上界、预测和实测}\\[2pt]\guidendetail{用剩余增幅和达标交付成本选择软件优化、模型调整或硬件扩展}};
 \draw[guide bus] (a.south) -- (a.south |- 0,-14);
 \draw[guide bus] (b.south) -- (b.south |- 0,-14);
 \draw[guide bus] (c.south) -- (c.south |- 0,-14);
 \draw[guide bus] (a.south |- 0,-14) -- (c.south |- 0,-14);
 \draw[guide edge] (d.north |- 0,-14) -- (d.north);
 \end{tikzpicture}
-\captionof{figure}{从实测结果作部署选择。首 token、后续生成和单位资源预算共同约束可承载的业务到达率。}\label{fig:guide-decision}
+\captionof{figure}{从现有部署选择下一步投入。上界限制同一配置范围内的剩余收益；达到时延条件的实际交付决定投入价值。}\label{fig:guide-decision}
 \end{minipage}
 \end{center}
 
@@ -1330,6 +1491,29 @@ LLM-Viewer 用解析模型估计算子在各形状下的算力与带宽约束。
 H800 数据给出了两项直接的部署判断。首先，增加并行宽度可缩短生成间隔，但每卡产出随工作点变化。在同一实例并发 128 下，TP4 的 TPOT 为 10.1 ms，TP1 为 22.6 ms；按卡数分摊，TP1 每卡交付 4,657 输出 token/s，TP4 为 2,427。选择布局，应先固定整机到达流量和时延门槛，再比较达标请求/s。其次，实际驻留的共享前缀同时改善首 token 时延和总吞吐。对每条命中 1,536 个位置的请求，三种并行布局均取得 1.65 至 1.74 倍的吞吐收益；重用间隔增大后，命中可能消失。
 
 以每秒 30 万个输出为目标，八卡 H800 的单位预算为 52.77 GFLOP 和 89.33 MB。普通解码热缓存场景中，TP1 与 TP4 的总显存读写分别约为预算的 3.13 倍与 3.54 倍。基于这组测量，下一轮实验可比较两种降低显存流量的办法，即减少同批重复的 KV 读取，以及用一次目标模型验证提交多个输出。按相同请求、相同前缀驻留和相同卡数测量每输出字节与联合达标吞吐，可据此确定在时延目标下可承载的最高到达率。
+
+\subsection{下一轮工作的顺序与验收条件}\label{sec:workplan}
+先在一种模型、两种有明确差异的负载上走通同一套计算，再将输入替换为新设备和新模型。现有记录可用于检查冷、热前缀的工作量和并行宽度的收益方向。第二个模型应在运行前冻结预测，并保留未参与标定的配置；用它检验方法能否迁移。表~\ref{tab:workplan} 中的每一阶段对应一项可以独立复核的结果。
+\par\medskip\noindent\begin{minipage}{\linewidth}\centering\small
+\captionof{table}{从立项筛选到资源投入的四次判断。}\label{tab:workplan}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.18\linewidth}>{\raggedright\arraybackslash}p{.35\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+决策时点 & 形成的结果 & 通过条件及后续行动 \\\midrule
+设备到位前 & 一张候选表，写明允许的精度与算法、长度和缓存范围、算力与单向链路规格，以及每项资源的吞吐上界。 & 每个被排除方案均能指出一项必要不等式。对尚可行的候选，保留决定排序而未确定的工作量或有效速率。\\[3pt]
+接入仿真 & 在支持的模型、后端与设备组合上回放相同请求。每个候选记录预测吞吐、瓶颈和一项足以改变名次的参数。 & 对不确定参数作上下限扫描。若首选方案随参数取值翻转，该参数列入首批实测；经扫描仍领先的候选优先上机。\\[3pt]
+设备到位后 & 用单卡算子、卡间通信和服务时间线校准；以留出的负载和部署方式评价预测误差及排序。 & 吞吐、时延及排序误差小到足以区分本次候选时，扩大搜索；两方案差异处于误差范围内时，用同一请求序列直接比较。\\[3pt]
+定容量与投资 & 同一张表并列资源上界、可重复实测、各档时延下的达标请求/s和达标输出 token/s。 & 用式~\eqref{eq:stop-gap} 计算剩余空间；依次比较改运行配置、改变模型、新增 GPU 或更换互连的收益和成本。\\
+\bottomrule
+\end{tabularx}\end{minipage}\par\medskip
+
+若两种方案都符合任务质量与时延要求，可将每小时整机成本 $c_h$ 换算成每百万达标输出的成本
+\begin{equation}
+ c_{\rm 1M}=\frac{10^6 c_h}{3600 G_{\rm out}},\qquad G_{\rm out}>0 .
+ \label{eq:cost-delivered}
+\end{equation}
+这里的 $G_{\rm out}$ 取预期业务到达过程下的达标产出。日常流量较低时，增加卡数可能提高峰值而不增加实际交付，成本应按业务实际占用时间计算。换模型时另列质量分数、按参考分词器计量的输出和达标请求成本；若输出长短属于模型自身决策，再用完成同一业务任务的成本作比较。
+
+现阶段最有价值的一次 H800 复测，是在相同总卡数和同一开放到达轨迹上比较两种候选布局，同时保留冷、热前缀在实际流量中的次序。逐请求记录到达、首 token、末 token、输出数、成功或超时，与逐轮活跃序列、各卡 HBM 字节和集合通信时间对齐。这一份轨迹既能给出时延容量表，也能区分继续优化缓存与解码是否划算，或是否需要改变硬件预算。
 
 \clearpage
 
@@ -1731,7 +1915,10 @@ $H=0$ 和 $1{,}536$ 时，结果分别为 74.45、31.41 GFLOP/输出。按八卡
 \par\bigskip\Needspace{8\baselineskip}\phantomsection\addcontentsline{toc}{section}{参考文献}
 \begin{thebibliography}{99}
 \small\linespread{1.02}\selectfont\setlength{\itemsep}{0pt}\setlength{\parsep}{1pt}\raggedright
+\bibitem{p20} \href{https://huggingface.co/Qwen/Qwen3-8B/blob/e8bbd8252970581ea5b08b6a5b3e668adaf3161a/config.json}{Qwen Team. Qwen3-8B Model Configuration. Revision e8bbd82.}
+\bibitem{p22} \href{https://servermall.com/upload/iblock/d78/4zfhbbs49vx592uxwp1yeuhuhxye9444/NVIDIA_H800_GPU_Datasheet.pdf}{NVIDIA. NVIDIA H800 Tensor Core GPU. Product datasheet, 2023.}
 \bibitem{h800run} \href{https://github.com/Sunhuahai/llm-inference-theory/blob/de8b154ff27aafccdc954252e33cc703fa5cde1c/upload/%E5%90%9E%E5%90%90%E4%B8%8A%E9%99%90%E9%AA%8C%E8%AF%81%E5%AE%9E%E9%AA%8C%E7%BB%93%E6%9E%9C.md}{《吞吐上限验证实验结果》。Qwen3-8B，H800，vLLM 0.34.0。项目实验记录，2026 年 12 月 2 日，版本 de8b154。}
+\bibitem{uninewarch} \href{https://doi.org/10.1109/LCA.2026.3752142}{Yang X, Zhu Y, Xue Y, et al. When Kernel Meets System: Chip-to-System Modeling across AI Hardware for LLM Serving. IEEE Computer Architecture Letters, 2026. DOI 10.1109/LCA.2026.3752142.}
 \bibitem{roof} \href{https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/EECS-2008-134.html}{Williams S, Waterman A, Patterson D. Roofline: An Insightful Visual Performance Model for Floating-Point Programs and Multicore Architectures. UC Berkeley, 2008.}
 \bibitem{little} \href{https://doi.org/10.1287/opre.9.3.383}{Little J D C. A Proof for the Queuing Formula: $L=\lambda W$. Operations Research, 1961, 9(3): 383--387.}
 \bibitem{amdahl} \href{https://doi.org/10.1145/1465482.1465560}{Amdahl G M. Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities. AFIPS Spring Joint Computer Conference, 1967.}
@@ -1747,11 +1934,10 @@ $H=0$ 和 $1{,}536$ 时，结果分别为 74.45、31.41 GFLOP/输出。按八卡
 \bibitem{p17} \href{https://www.microsoft.com/en-us/research/publication/splitwise-efficient-generative-llm-inference-using-phase-splitting/}{Pratyush Patel, Esha Choukse, Chaojie Zhang, et al. Splitwise: Efficient Generative LLM Inference Using Phase Splitting. ISCA, 2024.}
 \bibitem{p18} \href{https://docs.vllm.ai/en/v0.34.0/features/disagg_prefill/}{vLLM Project. Disaggregated Prefilling. vLLM 0.34.0.}
 \bibitem{p19} \href{https://www.usenix.org/conference/fast25/presentation/qin}{Ruoyu Qin, Zheming Li, Weiran He, et al. Mooncake: Trading More Storage for Less Computation---A KVCache-centric Architecture for Serving LLM Chatbot. FAST, 2025.}
-\bibitem{p20} \href{https://huggingface.co/Qwen/Qwen3-8B/blob/e8bbd8252970581ea5b08b6a5b3e668adaf3161a/config.json}{Qwen Team. Qwen3-8B Model Configuration. Revision e8bbd82.}
 \bibitem{p21} \href{https://arxiv.org/abs/2407.21783}{Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri, et al. The Llama 3 Herd of Models. arXiv:2407.21783, 2024.}
-\bibitem{p22} \href{https://servermall.com/upload/iblock/d78/4zfhbbs49vx592uxwp1yeuhuhxye9444/NVIDIA_H800_GPU_Datasheet.pdf}{NVIDIA. NVIDIA H800 Tensor Core GPU. Product datasheet, 2023.}
 \bibitem{p23} \href{https://arxiv.org/abs/2306.00978}{Ji Lin, Jiaming Tang, Haotian Tang, et al. AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration. arXiv:2306.00978, 2023.}
 \bibitem{p24} \href{https://arxiv.org/abs/2402.02750}{Zirui Liu, Jiayi Yuan, Hongye Jin, et al. KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache. arXiv:2402.02750, 2024.}
+\bibitem{boundmlperf} \href{https://mlcommons.org/benchmarks/inference-datacenter/}{MLCommons. MLPerf Inference: Datacenter. Benchmark scenarios, latency and quality targets. Accessed 2026-12-02.}
 \bibitem{p25} \href{https://arxiv.org/abs/2211.10438}{Guangxuan Xiao, Ji Lin, Mickael Seznec, et al. SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models. arXiv:2211.10438, 2022.}
 \bibitem{p26} \href{https://arxiv.org/abs/2305.13245}{Joshua Ainslie, James Lee-Thorp, Michiel de Jong, et al. GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints. arXiv:2305.13245, 2023.}
 \bibitem{p27} \href{https://arxiv.org/abs/2405.04434}{DeepSeek-AI. DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model. arXiv:2405.04434, 2024.}
@@ -1773,8 +1959,14 @@ $H=0$ 和 $1{,}536$ 时，结果分别为 74.45、31.41 GFLOP/输出。按八卡
 \bibitem{v34metrics} \href{https://docs.vllm.ai/en/v0.34.0/usage/metrics/}{vLLM Project. Production Metrics. vLLM 0.34.0.}
 \bibitem{v34bench} \href{https://docs.vllm.ai/en/v0.34.0/cli/bench/serve/}{vLLM Project. Online Serving Benchmark: Metrics and Goodput. vLLM 0.34.0.}
 \bibitem{v34spec} \href{https://docs.vllm.ai/en/v0.34.0/features/speculative_decoding/}{vLLM Project. Speculative Decoding. vLLM 0.34.0.}
-\bibitem{p45} \href{https://github.com/Sunhuahai/llm-inference-theory/blob/3018fd442c77c9e7d4263b75a2e7d0f830e5eb7e/upload/%E8%B0%83%E7%A0%94%E6%8A%A5%E5%91%8A_%E6%8E%A8%E7%90%86%E6%80%A7%E8%83%BD%E7%90%86%E8%AE%BA%E4%B8%8A%E9%99%90.pdf}{《LLM 推理性能理论上限调研报告》. 内部技术报告, 2026 年 12 月. 仓库版本 3018fd4.}
 \bibitem{p46} \href{https://github.com/thu-nics/uni3sim/blob/ec4c797f3009f918b21df66555118e39430b8e46/README.md}{THU-NICS. Uni3Sim: Project Documentation and Kernel Evaluation. Revision ec4c797.}
+\bibitem{uninewserv} \href{https://github.com/thu-nics/uni3sim/blob/ec4c797f3009f918b21df66555118e39430b8e46/docs/serving_system.md}{THU-NICS. Uni³Sim Serving System Design. Sections 2, 4, 5, 7–9. Revision ec4c797.}
+\bibitem{uninewsite} \href{https://thu-nics.github.io/uni3sim-website/zh/}{清华大学 NICS-EFC 团队. Uni³Sim 项目概览：计算、互连、存储与推理服务的联合建模.}
+\bibitem{uninewhw} \href{https://github.com/thu-nics/uni3sim/blob/ec4c797f3009f918b21df66555118e39430b8e46/configs/hardware/nvidia_h200.yaml}{THU-NICS. NVIDIA H200 Hardware Specification and Mechanism Evidence. Revision ec4c797.}
+\bibitem{uninewkernel} \href{https://github.com/thu-nics/uni3sim/blob/ec4c797f3009f918b21df66555118e39430b8e46/docs/kernel_performance_model.md}{THU-NICS. Kernel Performance Model. Sections 3, 10–11. Revision ec4c797.}
+\bibitem{uninewauthors} \href{https://www.infinigence-ai.com/news-updates/259.html}{ArchPrism 合作团队. 从部署后实测走向部署前推演：计算建模与跨平台验证. 研究说明，2026.}
+\bibitem{uninewdemo} \href{https://github.com/thu-nics/uni3sim/blob/ec4c797f3009f918b21df66555118e39430b8e46/configs/evaluation/experiments/cpu_qwen3_conformance_example.json}{THU-NICS. CPU Qwen3 Conformance Example. Version 9 experiment manifest. Revision ec4c797.}
+\bibitem{p45} \href{https://github.com/Sunhuahai/llm-inference-theory/blob/3018fd442c77c9e7d4263b75a2e7d0f830e5eb7e/upload/%E8%B0%83%E7%A0%94%E6%8A%A5%E5%91%8A_%E6%8E%A8%E7%90%86%E6%80%A7%E8%83%BD%E7%90%86%E8%AE%BA%E4%B8%8A%E9%99%90.pdf}{《LLM 推理性能理论上限调研报告》. 内部技术报告, 2026 年 12 月. 仓库版本 3018fd4.}
 \bibitem{p47} \href{https://github.com/alibaba/InferSim/blob/d12ec47f83d5896efd77007ad5d5f2ad044c2876/README.md}{Alibaba. InferSim: Repository Documentation and Evaluation Results. Revision d12ec47.}
 \bibitem{p48} \href{https://arxiv.org/abs/2601.06288}{Tianhao Xu, Yiming Liu, Xianglong Lu, et al. AIConfigurator: Lightning-Fast Configuration Optimization for Multi-Framework LLM Serving. arXiv:2601.06288, 2026.}
 \bibitem{p49} \href{https://proceedings.mlsys.org/paper_files/paper/2024/file/b74a8de47d2b3c928360e0a011f48351-Paper-Conference.pdf}{Amey Agrawal, Nitin Kedia, Jayashree Mohan, et al. Vidur: A Large-Scale Simulation Framework for LLM Inference. MLSys, 2024.}
@@ -1782,5 +1974,11 @@ $H=0$ 和 $1{,}536$ 时，结果分别为 74.45、31.41 GFLOP/输出。按八卡
 \bibitem{protobridge} \href{https://arxiv.org/html/2611.30191v1}{Zhu Y, Yang X, Li Z, et al. Making Protocol Effects Explicit: LLM-to-Packet Simulation for Superpod Interconnect Exploration. arXiv:2611.30191, 2026.}
 \bibitem{llmserv} \href{https://arxiv.org/html/2602.23036v2}{Cho J, Choi H, Heo G, Park J. LLMServingSim 2.0: A Unified Simulator for Heterogeneous and Disaggregated LLM Serving Infrastructure. arXiv:2602.23036, 2026.}
 \bibitem{rllm} \href{https://doi.org/10.1145/3845814.3850087}{Liu S, Xia Y, Zhu Z, et al. rLLM: A Serving-Aware Simulation Framework for Realistic LLM Hardware Evaluation. DOI 10.1145/3845814.3850087.}
+\bibitem{mc-aic} \href{https://github.com/ai-dynamo/aiconfigurator}{NVIDIA Dynamo. AIConfigurator: Performance Database Modes and Configuration Search. Project repository.}
+\bibitem{mc-dynamo} \href{https://github.com/ai-dynamo/dynamo/blob/main/docs/fern/pages/kubernetes/disaggregated-serving/sizing-with-aiconfigurator.mdx}{NVIDIA Dynamo. Sizing with AIConfigurator. Project documentation.}
+\bibitem{mc-vidur} \href{https://github.com/microsoft/vidur/blob/main/docs/profiling.md}{Microsoft. Vidur: Model, Device and Network Profiling. Repository documentation.}
+\bibitem{mc-nsight} \href{https://docs.nvidia.com/nsight-compute/ProfilingGuide/}{NVIDIA. Nsight Compute Profiling Guide. Memory Workload Analysis and DRAM Traffic.}
+\bibitem{mc-rules} \href{https://github.com/mlcommons/inference_policies/blob/master/inference_rules.adoc}{MLCommons. MLPerf Inference Benchmark Rules. Scenarios and performance measurement.}
+\bibitem{mc-loadgen} \href{https://github.com/mlcommons/inference/blob/master/loadgen/README.md}{MLCommons. MLPerf Inference LoadGen. Reference load generator, sample library and system-under-test interfaces.}
 \end{thebibliography}
 \end{document}
