@@ -1,8 +1,8 @@
-# 推理性能理论上限调研
+# 推理服务吞吐上限研究
 
-[阅读修订版](../theory/performance/inference-performance-ceilings.md) · [完整 PDF](inference-performance-ceilings-revised.pdf) · [原始报告 PDF](调研报告_推理性能理论上限.pdf)
+[正式汇报稿 PDF](throughput-ceiling-model.pdf) · [汇报稿正文](../theory/performance/throughput-ceiling-model.md) · [技术附册 PDF](inference-performance-ceilings-revised.pdf) · [原始报告 PDF](调研报告_推理性能理论上限.pdf)
 
-第 1.3 节用同一组请求时间戳和 token 数计算总吞吐、输出吞吐、TTFT、TPOT、E2E 及达标吞吐。第 1.4 节逐项计算优化怎样改变这些指标，其中包括前缀缓存、投机解码和 P/D 分离。第 2、3 章复核 H800、H20 案例与 Uni3Sim 公开 A800 计时数据。
+汇报稿给出单位输出资源消耗与整机吞吐上限的总式，在同一八卡 H800 负载下对比前缀复用前后的限制因素，并反推目标吞吐所需的计算与带宽预算。[技术附册正文](../theory/performance/inference-performance-ceilings.md) 收录策略推导、H800 与 H20 原报告复算及 Uni3Sim 的公开 A800 计时对照。
 
 | 要查的内容 | 入口 |
 | --- | --- |

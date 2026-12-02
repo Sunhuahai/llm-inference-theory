@@ -4,7 +4,7 @@
 
 性能边界回答“至少需要多少资源时间”，它适合检查一个目标是否可能实现。实际预测还需要回答资源是否能充分利用、各项工作能否重叠，以及执行依赖是否阻止这个边界被达到。这三件事应分别建模。
 
-带着一组吞吐数字来核验时，可以直接阅读[推理性能上限调研](inference-performance-ceilings.md)。第 1.3 节统一服务指标，第 1.4 节展开各项策略，另附[策略公式索引](inference-strategy-atlas.md)和 [vLLM 参数详解](vllm-serving-parameters.md)。
+[推理服务吞吐上限正式报告](throughput-ceiling-model.md) 给出统一公式、八卡 H800 算例与目标吞吐的资源预算。[技术附册](inference-performance-ceilings.md) 展开分项推导、历史算例和计时证据，另附[策略公式索引](inference-strategy-atlas.md)和 [vLLM 参数详解](vllm-serving-parameters.md)。
 
 ## 1. 多资源时间下界
 
