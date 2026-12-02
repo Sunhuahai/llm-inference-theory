@@ -40,7 +40,7 @@ subsubsection={format=\normalsize\bfseries,beforeskip=10pt plus 2pt,afterskip=4p
 
 \section{统一吞吐上限模型}\label{sec:theory}
 \subsection{核心公式与各项的物理含义}\label{sec:core}
-设一批 GPU 服务一个给定的请求分布。每完成一个请求，必须进行若干浮点运算、读写显存，并在跨卡路径上传输数据。一项资源每秒能提供的能力，除以一个请求至少消耗的资源量，就是该项资源所允许的最大请求率。将各项统一为请求每秒，整机受其中最小的一项约束。对于固定部署 $\theta$，当计算、显存带宽与互连构成考察范围时，
+给定请求分布和部署配置 $\theta$，将计算、显存和互连的每秒可用能力分别除以每请求的必要工作量。三项比值的单位均为请求/s，最小值给出该部署的请求吞吐上限：
 \begin{equation}\label{eq:direct}
  R(\theta)\ \le\ \min\!\left\{
  \underbrace{\min_g\frac{P_g}{\overline F_g}}_{\text{逐卡计算}},\quad
@@ -48,7 +48,7 @@ subsubsection={format=\normalsize\bfseries,beforeskip=10pt plus 2pt,afterskip=4p
  \underbrace{\min_e\frac{\beta_e}{\overline V_e}}_{\text{逐条定向链路}}
  \right\}.
 \end{equation}
-$P_g$ 为第 $g$ 张卡在指定计算精度下的算力（FLOP/s），$B_g$ 为其高带宽显存（HBM）的带宽（B/s），$\beta_e$ 为链路 $e$ 的单向带宽（B/s）。$\overline F_g,\overline D_g,\overline V_e$ 分别是按成功请求分摊的必要运算数、显存读写字节数和链路负载字节数。只对工作量为正的资源取最小值。两阶段共用同一卡或同方向链路时，其占用先在分母中相加。
+$P_g$ 为第 $g$ 张卡在指定计算精度下的算力（FLOP/s），$B_g$ 为其高带宽显存（HBM）的带宽（B/s），$\beta_e$ 为链路 $e$ 的单向带宽（B/s）。$\overline F_g,\overline D_g,\overline V_e$ 分别是按成功请求分摊的必要运算数、显存读写字节数和链路负载字节数。取最小值时保留工作量大于零的资源。预填充与解码共用同一物理资源时，两阶段在该资源上的工作量相加。
 
 记 $N$ 为每个成功请求最终交付的输出 token 数，$\bar N$ 为其均值。把主机处理、额外存储通道等共同纳入资源集合 $\mathcal R$，记资源 $r$ 的能力为 $C_r$，每请求必要工作量为 $w_r$，每个交付输出的必要工作量为 $d_r=w_r/\bar N$。得到本文的输出吞吐总式
 \begin{equation}\label{eq:master}
@@ -56,11 +56,11 @@ $P_g$ 为第 $g$ 张卡在指定计算精度下的算力（FLOP/s），$B_g$ 为
  \ \le\ U(\theta)\equiv
  \min_{r\in\mathcal R:\,d_r(\theta)>0}\frac{C_r(\theta)}{d_r(\theta)}.\quad}
 \end{equation}
-固定模型质量、卡数和业务负载，可将 $U$ 用于两种计算。正向计算从部署参数得到各资源允许的输出 token/s，确定首先达到上限的资源。反向计算从目标 $x$ 得到各资源须同时满足的单位预算，
+给定模型质量、卡数和负载，分别计算各项资源允许的输出吞吐，最小项对应模型预测的瓶颈。若给定目标吞吐 $x$，每交付一个输出 token 可占用的资源至多为
 \begin{equation}\label{eq:target}
      d_r(\theta)\le \frac{C_r(\theta)}{x}\qquad (r\in\mathcal R).
 \end{equation}
-以八卡 H800 达到每秒 30 万个输出 token 为例，算力与 HBM 的整机预算分别为 52.77 GFLOP/输出和 89.33 MB/输出。第~\ref{sec:cases} 节给出分场景结果，附录仅列八卡算例的数值推演。
+以八卡 H800 每秒输出 30 万个 token 的目标为例，算力与 HBM 的整机预算分别为 52.77 GFLOP/输出和 89.33 MB/输出。第~\ref{sec:cases} 节给出分场景结果，附录~\ref{app:h800calc} 列出逐项演算及 H800 原始工作点。实测中，单卡实例（TP1）在并发 128、每条复用 1,536 个前缀位置时，输出吞吐达到冷缓存的 1.74 倍，首 token 时延下降 72\%。\cite{h800run}
 
 \subsection{推导、可行条件与两层优化上限}\label{sec:layers}
 
@@ -84,14 +84,14 @@ $V^{\rm mem}_g$ & 可用于推理的单卡显存（B） & 对照常驻分配、�
     \quad\Longrightarrow\quad
     \frac{O}{T}\le\frac{C_r}{d_r}.
 \end{equation}
-在长稳态窗口采用长期工作量比，或在有限回放中自首请求发起统计至末请求结束，以便使分子、分母对应同一批交付。共享权重的读取在一轮中按实际发生次数计费，失败重试、抢占重算和被拒绝的草稿均产生工作量。变长请求按总工作量除以总输出计算单位成本，不能将各请求的单位成本简单等权平均。该推导沿用 Roofline 以资源给出运行边界的处理，将计量单位推广至服务交付。\cite{roof}
+稳态负载采用长窗口统计；有限回放从首请求发起计至末请求结束。两者均以总工作量除以同期交付的输出总数，自然保留长短请求对资源消耗的不同贡献。批内共享权重按实际读取次数计量，重试、抢占重算及未获接受的草稿均计入分子。该推导将 Roofline 的资源约束推广至整机输出吞吐。\cite{roof}
 
 \textbf{驻留与在途并发。} 每张卡须容纳权重 $W_g$、驻留缓存 $K_g(t)$、临时工作区 $A_g(t)$ 和常驻运行时分配 $H_g$。若有 $K_{\rm slot}$ 个请求槽，单请求的平均占槽时间至少为 $h_{\min}$，相应的必要条件为
 \begin{align}
  W_g+K_g(t)+A_g(t)+H_g &\le V^{\rm mem}_g \qquad (\text{每卡、每时刻}),\label{eq:residency}\\
  R &\le K_{\rm slot}/h_{\min}.\label{eq:slots}
 \end{align}
-前一式筛选可用配置及活跃批量；后一式来自单位时间的总占槽量。若一个步骤的算力、带宽和链路时间下界依次为 $F/P,D/B,V_e/\beta_e$，其串行依赖链至少用时 $t_{\rm dep}$，则
+前者限定每卡可驻留的活跃批量，后者限定单位时间内可完成的请求数。若一个步骤的算力、带宽和链路时间下界依次为 $F/P,D/B,V_e/\beta_e$，其串行依赖链至少用时 $t_{\rm dep}$，则
 \begin{equation}\label{eq:step}
  t_{\rm step}\ge\max\!\left\{F/P,\ D/B,\ \max_e V_e/\beta_e,\ t_{\rm dep}\right\}.
 \end{equation}
@@ -109,9 +109,9 @@ $V^{\rm mem}_g$ & 可用于推理的单卡显存（B） & 对照常驻分配、�
              \text{满足预算和服务契约}\},\label{eq:f2}\\
  X_2^\star &\le U_2^\star=\sup_{(a,\theta)\in\mathcal F_2}U(a,\theta).\label{eq:utwo}
 \end{align}
-若基线已达到所定质量门槛，且两层采用相同的交付单位，$\mathcal F_1$ 可嵌入 $\mathcal F_2$，故 $U_1^\star\le U_2^\star$。比较不同分词器时，以固定参考分词器重新计量输出，并同时报告达标请求/s，避免同一段文本因切分不同造成吞吐差异。只有候选本身已有质量测评，才能将它计入第二层的数值比较。
+若基线已达到所定质量门槛，且两层采用相同的交付单位，$\mathcal F_1$ 可嵌入 $\mathcal F_2$，故 $U_1^\star\le U_2^\star$。比较不同分词器时，以固定参考分词器重新计量输出，并同时报告达标请求/s，避免同一段文本因切分不同造成吞吐差异。
 
-\textbf{如何解释上限。} 将每项资源的物理能力上界和必要工作量下界代入，式~\eqref{eq:master} 给出理论界。在指定内核、缓存策略与批量下，以估算字节数或有效带宽代入，所得数值对应这组实现假设。候选配置应共同确定 $C_r$ 和 $d_r$，随后计算 $\sup_\theta\min_r C_r/d_r$。把不同配置各自最好的算力和带宽分项拼在一起，会得到同一系统难以实现的数值。当同口径实测基线为 $X_0$ 时，候选方案的加速倍数满足
+\textbf{硬件上限与部署估计。} 以物理峰值作 $C_r$、以必要工作量下界作 $d_r$，式~\eqref{eq:master} 给出严格上界；代入特定内核的实测有效带宽与流量，则得到该工作点的部署估计。每个候选配置分别确定 $C_r$ 与 $d_r$，先求其最紧约束，再在候选集合内求上确界。记相同计量条件下的基线实测吞吐为 $X_0$，候选配置的提速上界为
 \begin{equation}\label{eq:speedup}
     S(\theta)=\frac{X_{\rm out}(\theta)}{X_0}\ \le\ \frac{U(\theta)}{X_0}.
 \end{equation}
@@ -142,11 +142,11 @@ TTFT 是首 token 的等待时间，TPOT 是首 token 之后逐个输出的平�
 \end{align}
 $G_{\rm req}$ 表示每秒完成的达标请求数，$G_{\rm out}$ 表示这些请求每秒交付的输出数。失败、拒绝或超时均在达标率的分母中计数。硬件预算约束式~\eqref{eq:target} 给出必要条件；在固定负载分布下逐级提高到达率 $\lambda$，同时测量排队和联合达标率，便可估计线上容量。\cite{distserve}
 
-以两条同时到达的请求为例，输入分别为 8、4 个 token，输出为 3、2 个，首末到达时间分别为 $(0.10,0.30)$ s 与 $(0.20,0.50)$ s。窗口取 0.50 s，输出吞吐为 10 token/s，总吞吐为 34 token/s，请求吞吐为 4 请求/s。两条请求 TPOT 分别为 0.10、0.30 s。若 TTFT 限值为 0.15 s、TPOT 限值为 0.20 s，仅首条达标，故 $G_{\rm req}=2$ 请求/s，$G_{\rm out}=6$ token/s。以下在同一输出分母下推导各项优化如何改变这些量。
+以两条同时到达的请求为例，输入分别为 8、4 个 token，输出为 3、2 个，首末到达时间分别为 $(0.10,0.30)$ s 与 $(0.20,0.50)$ s。窗口取 0.50 s，输出吞吐为 10 token/s，总吞吐为 34 token/s，请求吞吐为 4 请求/s。两条请求 TPOT 分别为 0.10、0.30 s。若 TTFT 限值为 0.15 s、TPOT 限值为 0.20 s，仅首条达标，故 $G_{\rm req}=2$ 请求/s，$G_{\rm out}=6$ token/s。
 
 
 \subsection{各项优化策略的资源方程}\label{sec:mechanisms}
-第 1.3 节把一个稳态窗口内的请求交付换算为吞吐与时延。本节求出交付所需要的工作量：先确定每条请求要处理多少输入、交付多少输出，再将批内共享与跨请求复用计入实际执行路径。计算以一次乘加等于两个浮点操作为准；带宽按字节每秒计。各式中的吞吐均以同一负载、同一部署为条件。
+前节按客户端交付计数，本节从模型结构与执行过程计算单位交付所需的工作量。批内共享读取按其发生次数计，缓存命中按实际跳过的位置数计。一次乘加计作两个浮点操作，所有带宽按字节每秒计。
 
 \subsubsection{模型计算量与前缀复用}\label{sec:mech-prefix}
 考虑包含 $L$ 个相同解码层的稠密因果 Transformer。隐藏宽度为 $d$，门控前馈层中间宽度为 $d_f$，查询头数与 KV 头数分别为 $h_q,h_{\rm kv}$，头维为 $d_h$，词表大小为 $V$。逐层计数可以区分常驻权重和参与一次前向传播的矩阵元素。对于带分组查询注意力与 SwiGLU 的模型，各层参与投影的权重总数为
@@ -161,14 +161,14 @@ $G_{\rm req}$ 表示每秒完成的达标请求数，$G_{\rm out}$ 表示这些�
  +\underbrace{4Lh_qd_h\!\left(Hu+\frac{u(u+1)}{2}\right)}_{\text{因果注意力的有效乘加}}
  +\underbrace{2dVn_{\rm logit}}_{\text{词表投影}}.\label{eq:mech-prefill}
 \end{equation}
-每个有效查询—键对需进行一次点积和一次对值的加权，故系数为 $4d_h$。常规文本生成仅在最后的新输入位置投影词表时，$n_{\rm logit}=1$。完整前缀命中后的末位重算、提示词对数概率等需求按实际执行位置计入 $u$ 和 $n_{\rm logit}$。例如 $M=1{,}024$、$H=512$ 时，线性计算减少一半，注意力有效位置对仅减少约四分之一。用前缀命中率统一缩放两项会低估剩余计算量。
+每个有效查询—键对需进行一次点积和一次对值的加权，故系数为 $4d_h$。常规文本生成只对最后的新输入位置作词表投影时，$n_{\rm logit}=1$。完整前缀命中后的末位重算、提示词对数概率等需求按实际执行位置计入 $u$ 和 $n_{\rm logit}$。例如 $M=1{,}024$、$H=512$ 时，线性计算减少一半，注意力有效位置对仅减少约四分之一。用前缀命中率统一缩放两项会低估剩余计算量。
 
 解码时令 $\ell_j$ 为第 $j$ 个生成位置实际覆盖的上下文长度。若 P 阶段已经生成首个输出，则普通逐 token 解码尚需执行 $N-1$ 次。相应的每位置与每交付输出计算量为
 \begin{align}
  f_D(\ell_j)&\simeq 2P_{\rm blk}+4Lh_qd_h\ell_j+2dV,\label{eq:mech-fd}\\
  d_F&\simeq\frac{\mathbb E\!\left[F_P(H,M-H)+\sum_{j=1}^{N-1}f_D(\ell_j)+F_{\rm aux}\right]}{\mathbb E[N]} .\label{eq:mech-df}
 \end{align}
-$F_{\rm aux}$ 汇总实际执行的归一化、激活、采样、重算等附加运算。滑窗注意力逐层替换 $\ell_j$；混合专家模型按实际路由确定每层的活跃参数。vLLM 的 \texttt{--enable-prefix-caching} 启用可复用路径。相同到达轨迹下，记录命中的实际 token 数、每请求输入长度和首 token 到达时刻即可检验预填充减量如何传导至 TTFT。模型工作量的分解可参见 Pope 等的推理效率分析\cite{p10}。
+$F_{\rm aux}$ 汇总实际执行的归一化、激活、采样、重算等附加运算。滑窗注意力逐层替换 $\ell_j$；混合专家模型按实际路由确定每层的活跃参数。vLLM 的 \texttt{--enable-prefix-caching} 启用可复用路径。相同到达轨迹下，记录命中的实际 token 数、每请求输入长度和首 token 到达时刻即可检验预填充减量如何传导至 TTFT。模型计算量的分层核算沿用 Pope 等的推导\cite{p10}。
 
 \subsubsection{显存流量、批量摊销与驻留容量}\label{sec:mech-memory}
 对于全注意力层，每个历史位置含一份键和一份值。若 KV 元素各占 $b_{\rm kv}$ 字节，则整模型每个历史位置的净载荷为
@@ -222,7 +222,7 @@ $F_{\rm aux}$ 汇总实际执行的归一化、激活、采样、重算等附加
 \begin{equation}
  F_{\rm mix}\simeq F_P(h,c)+\sum_{i=1}^{B}f_D(\ell_i).\label{eq:mech-mix}
 \end{equation}
-未产生 logits 的中间输入块在式\,\eqref{eq:mech-prefill} 中取 $n_{\rm logit}=0$。\texttt{--max-num-batched-tokens} 约束每轮调度 token 数，\texttt{--max-num-seqs} 约束每轮序列数；固定到达轨迹后，逐组比较长输入 TTFT、在途解码 TPOT 和联合达标请求率。若路由到缓存命中的副本可省 40 ms 预填充，却增加 60 ms 等待，该请求的首 token 仍晚到 20 ms。相关调度设计见 Sarathi-Serve，OSDI 2024\cite{p16}。
+未产生 logits 的中间输入块在式\,\eqref{eq:mech-prefill} 中取 $n_{\rm logit}=0$。\texttt{--max-num-batched-tokens} 约束每轮调度 token 数，\texttt{--max-num-seqs} 约束每轮序列数；固定到达轨迹后，逐组比较长输入 TTFT、在途解码 TPOT 和联合达标请求率。路由时将命中省去的预填充时间与目标副本新增的排队时间相比较。Sarathi-Serve 的调度实验考察了分块预填充与解码的相互影响\cite{p16}。
 
 \subsubsection{PD 分离的吞吐上限、传输拓扑与资源配比}\label{sec:mech-pd}
 预填充池 P 和解码池 D 的资源边界决定两阶段的工作怎样合并。共置时，记 $W_{r,P}$、$W_{r,D}$、$W_{r,o}$ 为对单次请求分摊的两阶段及其余资源消耗；其期望可以通过稳态窗口总工作量除以完成请求数估计。共享资源须承担两阶段工作之和，因而请求率满足
@@ -268,7 +268,7 @@ $F_{\rm aux}$ 汇总实际执行的归一化、激活、采样、重算等附加
 \end{align}
 式\,\eqref{eq:mech-split-cont} 由两池容量相等得到连续最优配比。资源单元不可拆分时，在允许的整数组合上对式\,\eqref{eq:mech-split-int} 取最大值。若 P 与 D 每副本分别需要 $g_P,g_D$ 张卡，则取 $g_PK_P+g_DK_D\le K_{\rm GPU}$ 并针对每个并行布局重算单副本容量。
 
-以八张卡为例，设每条输入 2,048 个 token，D 承担全部 512 个生成位置。单卡 P 服务率取 24,000 输入 token/s，单卡 D 取 6,000 输出 token/s，均折合 $a=b=11.71875$ 请求/s。Qwen3-8B 的 FP8 KV 为每位置 73,728 B，D 初始无缓存，净交接为 $v=150{,}994{,}944$ B。在 5 GB/s 单向有效带宽下，链路仅允许 33.11 请求/s，P:D 配比分别为 $3{:}5$、$4{:}4$、$5{:}3$ 时，最紧项均为链路。有效带宽升至 10 GB/s 后，$4{:}4$ 配比的两池各能承担 46.875 请求/s，合计交付 24,000 输出 token/s。若 D 本地命中半数 KV，原 5 GB/s 链路也具有同样的交接容量。此处单卡服务率是用于说明资源配比的给定条件。
+以八张卡为例，设每条输入 2,048 个 token，D 承担全部 512 个生成位置。设单卡 P、D 的持续服务率分别为 24,000 输入 token/s 和 6,000 输出 token/s，均折合 $a=b=11.71875$ 请求/s。Qwen3-8B 的 FP8 KV 为每位置 73,728 B，D 初始无缓存，净交接为 $v=150{,}994{,}944$ B。在 5 GB/s 单向有效带宽下，链路仅允许 33.11 请求/s，P:D 配比分别为 $3{:}5$、$4{:}4$、$5{:}3$ 时，最紧项均为链路。有效带宽升至 10 GB/s 后，$4{:}4$ 配比的两池各能承担 46.875 请求/s，合计交付 24,000 输出 token/s。若 D 本地命中半数 KV，每个请求的交接字节减半，5 GB/s 链路此时也能承载 66.23 请求/s。
 
 \paragraph{长上下文交接的规模效应。}
 按 BF16 全注意力 KV、无前缀命中计算，Qwen3-8B（$L=36$）和 Llama 3.1 70B（$L=80$）均取 $h_{\rm kv}=8$、$d_h=128$。表\,\ref{tab:mech-weights} 给出两类模型的每位置代价；P 为全请求计算除以输入数，D 为对应上下文长度的一个生成位置。模型维度见 Qwen3-8B 配置\cite{p20}和 The Llama 3 Herd of Models\cite{p21}。
@@ -309,13 +309,13 @@ Llama 3.1 70B &320&142.27&149.74&179.85\\\bottomrule
 
 \subsection{模型结构与数值表示}
 
-本组按每个位置的权重元素、活动参数和注意力状态计算。结构或数值表示发生变化时，先判断候选是否通过相应任务的质量门槛；当某种结构已属于固定模型时，其工作量直接进入该模型的基线。 本组方法的原始文献及实现说明见 AWQ\cite{p23}、SmoothQuant\cite{p25}、KIVI\cite{p24}、GQA\cite{p26}、DeepSeek-V2\cite{p27}、Mamba\cite{p28}。
+本组按每个位置的权重元素、活动参数和注意力状态计算。结构或数值表示发生变化时，先判断候选是否通过相应任务的质量门槛；当某种结构已属于固定模型时，其工作量直接进入该模型的基线。\cite{p23,p25,p24,p26,p27,p28}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{1．权重量化}{strategy-1}\textbf{1．权重量化}\nopagebreak
 
 \begin{equation}W'=n_w b'_w+D_{\rm scale}+D_{\rm zero}\label{eq:strat1}\end{equation}\nopagebreak
 
-对含 $n_w$ 个元素的权重矩阵，$b'_w$ 为压缩后每个元素的平均字节数，后两项为分组尺度和零点。小批解码中应测每轮实际权重读量、解包与反量化时间，同时核对任务质量与 TPOT。\par\end{samepage}
+对含 $n_w$ 个元素的权重矩阵，$b'_w$ 为压缩后每个元素的平均字节数，后两项为分组尺度和零点。小批解码时，对照每轮权重读取字节数和反量化耗时；在任务质量达标的前提下，以 TPOT 的变化衡量量化收益。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{2．权重与激活低精度计算}{strategy-2}\textbf{2．权重与激活低精度计算}\nopagebreak
 
@@ -327,7 +327,7 @@ Llama 3.1 70B &320&142.27&149.74&179.85\\\bottomrule
 
 \begin{equation}D'_{\rm KV}=2h_{\rm kv}d_h\big[(\ell-r)b'_{\rm kv}+r b_{\rm kv}\big]+D_{\rm meta}\label{eq:strat3}\end{equation}\nopagebreak
 
-这里计算单层单序列的状态净载荷。$r$ 是最近保留高精度的位置数，$\ell$ 为历史长度。将尺度和元数据加回后，分别核对可驻留序列数、单轮 HBM 流量与长上下文质量。\par\end{samepage}
+式中计量单层、单序列的驻留字节。$\ell$ 为历史长度，$r\le\ell$ 为保留高精度的最近位置数，$D_{\rm meta}$ 包括量化尺度和元数据。由驻留字节计算可容纳的序列数，再测量解码流量与长上下文质量。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{4．分组查询注意力与多查询注意力}{strategy-4}\textbf{4．分组查询注意力与多查询注意力}\nopagebreak
 
@@ -367,7 +367,7 @@ $\mathcal E(x)$ 为位置 $x$ 由路由器选中的专家集合。计算量按�
 
 \subsection{内核执行与存储访问}
 
-内核改写主要通过减少跨 HBM 的读写、缩短主机间隙或提高有效计算速率起作用。工作量按一个完整批次核算，向服务指标折算时采用该批次实际交付的输出数。 本组方法的原始文献及实现说明见 FlashAttention\cite{p15}、FlashInfer\cite{p29}、S-LoRA\cite{p30}、CUDA Graphs\cite{p31}。
+内核改写主要通过减少跨 HBM 的读写、缩短主机间隙或提高有效计算速率起作用。工作量按一个完整批次核算，向服务指标折算时采用该批次实际交付的输出数。\cite{p15,p29,p30,p31}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{10．FlashAttention 的块内计算与在线归一化}{strategy-10}\textbf{10．FlashAttention 的块内计算与在线归一化}\nopagebreak
 
@@ -391,7 +391,7 @@ $m_j$ 为融合后不再跨越 HBM 界面的中间张量字节。寄存器溢出
 
 \begin{equation}t'_{\rm att}\ge\max_j t_j+t_{\rm merge}\label{eq:strat13}\end{equation}\nopagebreak
 
-将长历史划分为可并行调度的片段，片段局部结果按归一化因子合并。小批长历史可能增加活跃线程块；测量分段读写、归并耗时与最终 TPOT。\par\end{samepage}
+各片段可以并行计算。若归并在全部片段结束后启动，最长片段时间与归并时间之和给出一次注意力计算的时延下界。小批、长上下文时，新增并行度须能抵消额外的结果归并。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{14．变长打包与去填充}{strategy-14}\textbf{14．变长打包与去填充}\nopagebreak
 
@@ -401,9 +401,9 @@ $m_j$ 为融合后不再跨越 HBM 界面的中间张量字节。寄存器溢出
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{15．CUDA Graph 重放与形状分桶}{strategy-15}\textbf{15．CUDA Graph 重放与形状分桶}\nopagebreak
 
-\begin{equation}t'_{\rm host}\simeq t_{\rm replay}+t_{\rm fallback}+t_{\rm capture}/n_{\rm reuse}\label{eq:strat15}\end{equation}\nopagebreak
+\begin{equation}\bar t_{\rm host}\simeq p_{\rm hit} t_{\rm replay}+(1-p_{\rm hit})t_{\rm fallback}+T_{\rm cap}/n\label{eq:strat15}\end{equation}\nopagebreak
 
-基线按暴露在关键路径上的 CPU 启动间隙计量。静态形状桶可减少发射开销，也占用固定地址缓冲并产生填充。依据形状命中率、可用 KV 空间和尾部 TPOT 选择捕获范围。\par\end{samepage}
+$p_{\rm hit}$ 为形状命中已捕获计算图的轮次比例，命中轮采用重放，失配轮回退至普通执行。$T_{\rm cap}$ 是 $n$ 个统计轮次中发生的总捕获时间；稳态窗口前完成的捕获单列为预热成本。比较时同时计量主机启动间隙、固定地址缓冲占用和尾部 TPOT。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{16．异步载入与双缓冲}{strategy-16}\textbf{16．异步载入与双缓冲}\nopagebreak
 
@@ -415,11 +415,11 @@ $n$ 个等长计算块的计算时间为 $t_c$，独立载入时间为 $t_m$。�
 
 \begin{equation}\Delta f_{\rm LoRA}=2r(d_{\rm in}+d_{\rm out})\label{eq:strat17}\end{equation}\nopagebreak
 
-秩 $r$ 的低秩适配器在一个位置、一个线性层上增加两次矩阵向量乘。分组执行可合并小矩阵发射，并允许基座权重共用。记录适配器换入、秩分布和租户达标吞吐。\par\end{samepage}
+秩 $r$ 的低秩适配器在一个 token 经过该线性层时增加两次矩阵向量乘。分组执行可合并多个小矩阵乘的启动，批内请求共用基座权重。记录适配器换入、秩分布和租户达标吞吐。\par\end{samepage}
 
 \subsection{缓存复用、容量与分层存储}
 
-以下区分驻留容量、预填充工作与每步数据搬运。一个前缀能够共享物理页、跳过前向计算和减少 HBM 读取的程度，分别由页表、实际执行位置数和字节计数决定。 本组方法的原始文献及实现说明见 PagedAttention\cite{p11}、SGLang\cite{p32}、Hydragen\cite{p12}、CacheGen\cite{p33}、FlexGen\cite{p34}。
+以下区分驻留容量、预填充工作与每步数据搬运。一个前缀能够共享物理页、跳过前向计算和减少 HBM 读取的程度，分别由页表、实际执行位置数和字节计数决定。\cite{p11,p32,p12,p33,p34}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{18．分页 KV 与按需分配}{strategy-18}\textbf{18．分页 KV 与按需分配}\nopagebreak
 
@@ -437,7 +437,7 @@ $n$ 个等长计算块的计算时间为 $t_c$，独立载入时间为 $t_m$。�
 
 \begin{equation}D_{\rm saved}\le(B-1)Hs\label{eq:strat20}\end{equation}\nopagebreak
 
-对 $B$ 条共享 $H$ 个历史位置的请求，若共享部分只从 HBM 载入一次，则达到该节省量。不同查询各自完成点积与归一化。用同批复用程度、归并耗时和 HBM 字节校准。\par\end{samepage}
+基线逐条扫描 $B$ 条请求的历史 KV，各请求共享 $H$ 个位置、每位置 $s$ 字节。若内核将共享部分从 HBM 只载入一次，即达到此节省量。不同查询各自完成点积与归一化。用同批复用程度、归并耗时和 HBM 字节校准。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{21．分叉共享与写时复制}{strategy-21}\textbf{21．分叉共享与写时复制}\nopagebreak
 
@@ -455,7 +455,7 @@ $q$ 条分支复用相同完整只读页，可以共同保留其历史 KV。尾�
 
 \begin{equation}t'_{\rm move}=t_{\rm enc}+D_{\rm raw}/(c\beta)+t_{\rm dec}\label{eq:strat23}\end{equation}\nopagebreak
 
-$c$ 为原始字节与线上字节之比。式中假设三个阶段串行；分块流水时用实际依赖计算暴露时延。测编解码资源、链路负载和长上下文质量后再选择压缩等级。\par\end{samepage}
+$c$ 为压缩前字节数与线上传输字节数之比。串行时，压缩获益的条件为 $t_{\rm enc}+t_{\rm dec}<(1-1/c)D_{\rm raw}/\beta$。分块流水时按关键路径计入未与传输重叠的编解码时间，并以长上下文质量筛选压缩等级。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{24．提前取回与逐层预取}{strategy-24}\textbf{24．提前取回与逐层预取}\nopagebreak
 
@@ -477,7 +477,7 @@ $v_i$ 是容量紧张时页 $i$ 每个驻留字节的预期节时，$p_i$ 为限
 
 \subsection{多卡布局与通信}
 
-固定 GPU 预算后，拓扑决定每张卡的状态及每条链路的负担。共同运行的计算和通信要按同一时间线核算；所有带宽均与流量的计数方向一致。 本组方法的原始文献及实现说明见 Megatron Core\cite{p35}、NCCL tests\cite{p14}、DeepEP\cite{p36}、Ring Attention\cite{p37}。
+固定 GPU 预算后，拓扑决定每张卡的状态及每条链路的负担。共同运行的计算和通信要按同一时间线核算；所有带宽均与流量的计数方向一致。\cite{p35,p14,p36,p37}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{27．张量并行}{strategy-27}\textbf{27．张量并行}\nopagebreak
 
@@ -507,7 +507,7 @@ $n_{\rm remote}$ 为需跨卡的词元—专家分配数。若往返各传 $d_{\
 
 \begin{equation}t_{\rm expert}\gtrsim\max_g n_g f/P_{g,\rm eff}\label{eq:strat31}\end{equation}\nopagebreak
 
-$n_g$ 为落在设备 $g$ 的分配数，$f$ 为每份工作的计算量。复制或迁移可减轻最忙设备，代价为专家权重、迁移时间及路由重排。以负载偏差与尾部步时核对收益。\par\end{samepage}
+$n_g$ 为落在设备 $g$ 的分配数，$f$ 为每份工作的计算量。复制或迁移可减少最忙设备的专家分配数，代价为专家权重、迁移时间及路由重排。以负载偏差与尾部步时核对收益。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{32．上下文并行}{strategy-32}\textbf{32．上下文并行}\nopagebreak
 
@@ -525,11 +525,11 @@ $\alpha$ 为一次启动的暴露代价，$V_e$ 为瓶颈方向的载荷。小�
 
 \begin{equation}t_{\rm step}\simeq t_c+t_v-\rho\min(t_c,t_v),\qquad 0\le\rho\le1\label{eq:strat34}\end{equation}\nopagebreak
 
-$t_c,t_v$ 为共跑条件下的计算与通信占用，$\rho$ 表示重叠比例。由时间线识别独立微批和共有 SM、HBM 的竞争；端到端收益按暴露时间计。\par\end{samepage}
+$t_c,t_v$ 为并发执行时计算与通信各自的持续时间，$\rho$ 表示重叠比例。由时间线识别独立微批和流式多处理器（SM）与 HBM 的竞争；端到端收益按暴露时间计。\par\end{samepage}
 
 \subsection{投机生成与输出约束}
 
-下列计算以最终交付词元为分母。拒绝的草稿和未选中的树节点计入资源消耗。普通解码与验证生成应使用同一目标采样规则和停止条件。 本组方法的原始文献及实现说明见 Speculative Decoding\cite{p13}、Medusa\cite{p38}、EAGLE-3\cite{p39}、XGrammar\cite{p40}。
+下列计算以最终交付词元为分母。拒绝的草稿和未选中的树节点计入资源消耗。普通解码与验证生成应使用同一目标采样规则和停止条件。\cite{p13,p38,p39,p40}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{35．独立草稿模型与精确验证}{strategy-35}\textbf{35．独立草稿模型与精确验证}\nopagebreak
 
@@ -545,9 +545,9 @@ $p_a$ 为此前均通过条件下第 $a$ 个提议的接受率。含额外目标
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{37．词元片段匹配与后缀提议}{strategy-37}\textbf{37．词元片段匹配与后缀提议}\nopagebreak
 
-\begin{equation}X_{\rm seq}=\frac{\sum_{j\in\mathcal H}O_j+\sum_{j\notin\mathcal H}O_j}{\sum_j t_j}\label{eq:strat37}\end{equation}\nopagebreak
+\begin{equation}X_{\rm seq}=\frac{p\,\bar m_{\rm hit}+(1-p)}{t_{\rm find}+p\,\bar t_{\rm hit}+(1-p)\bar t_{\rm miss}}\label{eq:strat37}\end{equation}\nopagebreak
 
-$\mathcal H$ 为索引找到候选的轮次。查找与确认分开计费，并包含全部未命中轮的探测。复制、代码等重复片段丰富的负载可作分组对照，记录接受长度、索引空间和时间。\par\end{samepage}
+$p$ 为单序列每轮检索到候选的概率。命中轮平均提交 $\bar m_{\rm hit}$ 个 token，未命中则退回普通解码、提交一个 token。$t_{\rm find}$ 为全轮平均查找时间，$\bar t_{\rm hit}$ 和 $\bar t_{\rm miss}$ 为查找结束后的条件平均执行时间。按代码与自然语言分别测量命中率及接受长度，即可代入估算。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{38．树形投机验证}{strategy-38}\textbf{38．树形投机验证}\nopagebreak
 
@@ -559,7 +559,7 @@ $\mathcal H$ 为索引找到候选的轮次。查找与确认分开计费，并�
 
 \begin{equation}k^*(x)\in\arg\max_{k\in\mathcal K}\frac{\mathbb E[O_k\mid x]}{\mathbb E[t_k\mid x]}\label{eq:strat39}\end{equation}\nopagebreak
 
-状态 $x$ 包括批量、上下文和负载类别，$k=0$ 表示普通解码。部署前在留出流量估计各深度的产出与耗时，并用跨状态时间线验证服务容量和高分位 TPOT。\par\end{samepage}
+状态 $x$ 包括批量、上下文和负载类别，$k=0$ 表示普通解码。在标定集上按状态选择草稿深度，再在独立流量上验证服务容量和高分位 TPOT。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{40．语法约束、掩码与编译缓存}{strategy-40}\textbf{40．语法约束、掩码与编译缓存}\nopagebreak
 
@@ -569,7 +569,7 @@ $\mathcal H$ 为索引找到候选的轮次。查找与确认分开计费，并�
 
 \subsection{在线组批、路由与部署}
 
-固定请求到达轨迹，考察批次组成、前缀复用、池间交接以及向客户端返回输出的时刻。组批与路由改变每个请求实际等待的资源，评价指标须同时包括服务吞吐与达标率。 本组方法的原始文献及实现说明见 Orca\cite{p41}、Sarathi-Serve\cite{p16}、DistServe\cite{distserve}、Mooncake\cite{p19}。
+固定请求到达轨迹，考察批次组成、前缀复用、池间交接以及向客户端返回输出的时刻。组批与路由改变每个请求实际等待的资源，评价指标须同时包括服务吞吐与达标率。\cite{p41,p16,distserve,p19}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{41．连续批处理与逐轮补位}{strategy-41}\textbf{41．连续批处理与逐轮补位}\nopagebreak
 
@@ -587,7 +587,7 @@ $O_j$ 为轮次 $j$ 的最终交付量，$B_j$ 为活跃序列数。持久请求
 
 \begin{equation}\mathbb E[\Delta B]\le\mathbb E[A(w)]=\lambda w,\qquad X_{\rm batch}=O(B')/t(B')\label{eq:strat43}\end{equation}\nopagebreak
 
-到达为泊松过程时，在固定等待窗口 $w$ 内平均新增 $\lambda w$ 个请求。其中 $A(w)$ 是窗口内的新到达数，$\Delta B$ 是其中被纳入本批的数量。新批量 $B'$ 还受显存与调度限制。服务目标应同时约束攒批等待和执行时间。\par\end{samepage}
+到达为泊松过程时，在固定等待窗口 $w$ 内平均新增 $\lambda w$ 个请求。其中 $A(w)$ 是窗口内的新到达数，$\Delta B$ 是其中被纳入本批的数量。新批量 $B'$ 还受显存与调度限制。组批等待与执行时间均计入请求时延。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{44．长度分桶与优先级调度}{strategy-44}\textbf{44．长度分桶与优先级调度}\nopagebreak
 
@@ -599,7 +599,7 @@ $O_j$ 为轮次 $j$ 的最终交付量，$B_j$ 为活跃序列数。持久请求
 
 \begin{equation}q=J_{\rm SLO}/J_{\rm offered},\qquad G_{\rm req}=J_{\rm SLO}/T\label{eq:strat45}\end{equation}\nopagebreak
 
-准入时比较预测等待与执行和剩余时限。所有到达请求共同构成达标率分母，拒绝、超时均进入统计；在相同到达过程下测量各类请求的稳定队列、完成率和 goodput。\par\end{samepage}
+以预计排队时间与剩余执行时间之和对照请求的剩余时限。所有到达请求均计入达标率分母，拒绝和超时均记为未达标。在相同到达轨迹下分业务类别比较队列长度、完成率与达标请求/s。\par\end{samepage}
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{46．缓存感知与负载感知路由}{strategy-46}\textbf{46．缓存感知与负载感知路由}\nopagebreak
 
@@ -627,1193 +627,139 @@ $p$ 为命中率，后两项为查找后的服务时间。确定性任务要求�
 
 \begin{samepage}\par\medskip\noindent\pdfbookmark[3]{50．流式输出合并与前后端流水}{strategy-50}\textbf{50．流式输出合并与前后端流水}\nopagebreak
 
-\begin{equation}n_{\rm send}=\lceil N/k\rceil,\qquad \Delta t_{\max}=(k-1)\tau\label{eq:strat50}\end{equation}\nopagebreak
+\begin{equation}n_{\rm send}=\lceil N/k\rceil,\qquad \Delta t_{\max}=(\min\{k,N\}-1)\tau\label{eq:strat50}\end{equation}\nopagebreak
 
-每 $k$ 个词元刷新一次、固定词元间隔 $\tau$ 且无超时刷新时，组内首个词元最多增加右式等待。单独刷新首词元可改善 TTFT；配对记录客户端块间隔、引擎步时和前端 CPU 占用。\par\end{samepage}
+设响应共 $N\ge1$ 个 token，每 $k$ 个成组发送，末组在生成结束时立即发送。token 间隔固定为 $\tau$ 且无定时刷新时，最长等待出现在最长一组的首个 token。首 token 若单独发送，可恢复其原有 TTFT；客户端记录各块大小与到达时刻。\par\end{samepage}
 
 
-\section{vLLM 配置与可观测量}\label{sec:vllm-parameters}
-本章采用 vLLM v0.32.0 的 \texttt{serve} 接口。一个启动参数可以同时改变执行内核、显存容量和调度边界，因此需要把配置映射到同一工作负载下可测的量。本文固定版本源码\cite{p42}，参数名称见服务启动接口\cite{p43}和引擎配置文档\cite{p44}。语法中的点号表示嵌套配置字段，主参数与别名以本章末的版本索引为准。
+\section{vLLM 吞吐与时延的参数选择}\label{sec:vllm-parameters}
+H800 实验运行 vLLM 0.34.0。下列十个参数分别作用于组批、缓存驻留、并行布局和投机验证。长输入挤占解码时段，先查组批；相同前缀反复计算，先查命中和驻留；单实例扩卡后吞吐增长慢于卡数，先比较同一总卡数下的并行布局。参数名称及计量口径见服务启动接口\cite{v34serve}和运行指标\cite{v34metrics}。
 
-\subsection{以实际工作量解释配置收益}
-固定模型和分词器版本、任务质量门槛、到达轨迹、采样及停止规则。令 $O$ 为同一观测窗内的交付输出数，$F_{\rm exec}$ 为其中请求消耗的总执行 FLOP，$D_{g,\rm HBM}$ 为卡 $g$ 的实测 HBM 读写字节数，$O_j$ 为验证轮 $j$ 最终提交的词元数。由同一轮回放得到
+\subsection{工作点与评价准则}
+参数比较应给出两组读数。第一组固定客户端并发 $c$，回放相同请求序列，区分单个请求变快和同时服务更多请求的贡献；第二组固定业务的到达过程并逐级提高到达率，依据式~\eqref{eq:slo} 确定达标容量。滑窗并发实验在请求结束后补入下一条，因而一套响应更快的配置也会自动接收到更多请求。将两种实验分别记录，可由前者解释执行效率，由后者判断线上容量。
+
+在同一工作点下，对基线 A 和候选 B 使用相同的提示词、输出长度、采样规则、路由及预热方式，交换 A/B 运行次序并重复测量。输出吞吐取成功交付的输出总数除以墙钟时间；TTFT、TPOT 和 E2E 由逐请求时间戳计算。时延门槛与所用统计量一同注明，例如 P95 TTFT、逐请求 TPOT 上限及联合达标率。若目标是最大化达标容量，优先保留能在既定联合达标率下承载更高到达率的配置。若目标是缩短交互等待，则在相同到达率、相同成功率下比较时延分位数。vLLM 的在线压测工具可按请求联合统计 TTFT、TPOT 与 E2E 三类时延门槛\cite{v34bench}。
+
+\subsection{组批与分块预填充：长输入何时拖慢生成}
+\textbf{每轮序列数。}\nolinkurl{--max-num-seqs} 限制一次迭代处理的序列数。客户端在途并发 $c$ 包含等待中的请求，轮内实际序列数记为 $B_j$。固定 $c$、每轮 token 预算和 KV 空间，逐档改变序列数上限，并同时记录实际 $B_j$、等待数、排队时长和解码轮时。如果 $B_j$ 经常触及上限且有持续等待，放宽上限可能让更多序列摊销权重读取；若 $B_j$ 始终低于上限，应继续查到达量、token 预算和缓存容量。增大批量只有在单轮交付增幅超过轮时增幅时才提高解码吞吐。
+
+第~\ref{sec:obs} 节的 TP4 结果显示，单纯提高客户端并发已经能改变吞吐与 TPOT。检验调度器的序列上限时，则固定客户端负载，仅改变该上限。两组实验合起来，可判断收益来自消除空闲槽，还是允许更多请求排队。
+
+\textbf{每轮 token 预算与分块。}\nolinkurl{--max-num-batched-tokens} 规定每轮最多处理多少 token；\nolinkurl{--enable-chunked-prefill} 允许将长输入按当轮剩余额度分块。固定混合流量中的短、长输入比例和相同的客户端到达时刻，先开启分块，在可行区间内改变每轮预算；再选用两种模式均可容纳最大输入的预算，对比分块启用与关闭。分开观察长输入 TTFT 和已开始生成请求的相邻输出间隔，同时记录轮时与每轮实际处理的 token 数。较大的预算有利于长输入提前完成，也可能使同批解码等待更久。适用的预算是同时满足长输入首 token 时限与现有请求生成间隔要求时，可承载到达率最高的一档。
+
+\subsection{前缀复用与 KV 驻留：相同提示词为何仍会重算}
+\textbf{缓存命中。}\nolinkurl{--enable-prefix-caching} 启用可复用前缀的 KV 块缓存。先固定 GPU 布局、token 化结果和缓存预算，对照三组请求：独立前缀、共享同一前缀并已预热、共享前缀同时关闭复用。预热请求从业务计数中扣除。指标目录中两个本地计数器为 \nolinkurl{vllm:prefix_cache_hits} 和 \nolinkurl{vllm:prefix_cache_queries}，均以 token 计数。对本地缓存取同一实例、同一波次的前缀命中 token 计数器增量 $\Delta H_{\rm hit}$，按参与查询的请求数 $J_{\rm lookup}$ 求每请求命中位置；若统计的是所有查询 token 的命中比例，则分母应改为查询 token 计数器增量：
 \begin{equation}
-\widehat d_F=\frac{F_{\rm exec}}{O},\qquad
-\widehat d_{g,\rm HBM}=\frac{D_{g,\rm HBM}}{O},\qquad
-\widehat m=\frac{\sum_j O_j}{n_{\rm seq,round}} .\label{eq:vllm-obs}
+ \bar H_{\rm hit}=\frac{\Delta H_{\rm hit}}{J_{\rm lookup}},\qquad
+ p_{\rm tok}=\frac{\Delta H_{\rm hit}}{\Delta H_{\rm query}} .
+ \label{eq:vllm-hit}
 \end{equation}
-其中 $n_{\rm seq,round}$ 为所有验证轮中参加验证的序列次数总和，最后一轮按实际提交计数。前缀缓存以实际省去的输入位置数核算，恢复缓存所需的搬运另计。在每批 64 条的八卡算例中，优先比较冷缓存与充分预热下的输入工作量；再保持到达轨迹，扫描草稿深度以及运行中序列上限。GPU 时间线用于解释资源变化，客户端的输出时间戳用于判定达标率。
-
-\begingroup
-\small\renewcommand{\arraystretch}{1.13}
-\begin{longtable}{@{}p{.25\linewidth}p{.34\linewidth}p{.34\linewidth}@{}}
-\toprule 观测对象 & 实验中固定的量 & 直接核查的工作量与结果 \\ \midrule\endhead
-前缀复用 & 请求顺序、模板、词元 ID 及 KV 预算 & 已复用位置数、重算次数、TTFT 的长短请求分位数 \\
-调度与批量 & 卡数、精度、模型及请求到达分布 & 每轮有效批量、预填充块长、队列时间、TPOT 与达标率 \\
-精确投机 & 目标采样、草稿方法及检验集 & 条件接受率、验证轮时、每轮交付量、草稿额外显存 \\
-并行与 KV 交接 & 总 GPU 数、连接拓扑及业务路由 & 各池请求率、最忙方向带宽、前两个输出间隔与空闲时间 \\
-\bottomrule\end{longtable}\endgroup
-
-\subsection{模型与生成条件}
-
-同一模型名称可以对应不同 revision、分词器和权重格式。先建立比较基线，记录真实输入、输出长度以及质量要求。
-
-\begingroup\small\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}
-
-\begin{longtable}{@{}p{.39\linewidth}p{.585\linewidth}@{}}
-
-\toprule 配置与作用 & 适用条件与观测量 \\ \midrule\endfirsthead
-
-\toprule 配置与作用 & 适用条件与观测量（续） \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright \nolinkurl{--model}\allowbreak，\nolinkurl{--revision}\allowbreak，\nolinkurl{--tokenizer-revision}\par}\smallskip 锁定权重和分词器版本 & 将解析出的 revision、词表和输入 token ID 存一份。相同文字可能分出不同长度。 \\
-
-{\raggedright \nolinkurl{--dtype}\par}\smallskip 改浮点计算与部分张量表示。具体受模型与后端支持约束 & 对照实际 kernel dtype、显存、prefill 吞吐和质量。权重、KV、通信的字节数需分别确认。 \\
-
-{\raggedright \nolinkurl{--quantization}\allowbreak，\nolinkurl{--quantization-config}\par}\smallskip 选择权重表示、内核和逐层配置 & 带宽紧时减少权重流量可能获益，小矩阵的反量化开销可能抵消带宽收益。记录 checkpoint 格式、层豁免、解码延迟及同一质量集。 \\
-
-{\raggedright \nolinkurl{--max-model-len}\par}\smallskip 限制一次请求能占的总上下文，覆盖输入和输出 & 过小会拒绝长请求。检查拒绝率、真实长度分布及可用 KV 容量。它与单轮调度预算有不同单位口径。 \\
-
-{\raggedright \nolinkurl{--generation-config}\allowbreak，\nolinkurl{--override-generation-config}\par}\smallskip 定义服务默认采样与生成设置 & 模型默认配置可能改变停词或生成长度。冻结每请求采样参数，检查输出长度分布和结束原因。 \\
-
-{\raggedright \nolinkurl{--chat-template}\allowbreak，\nolinkurl{--default-chat-template-kwargs}\par}\smallskip 渲染工具、系统提示及消息格式 & 模板会改变 prefill 工作量和可复用前缀。比较渲染后的 token ID 与相同任务质量。 \\
-
-{\raggedright \nolinkurl{--max-logprobs}\allowbreak，\nolinkurl{--logprobs-mode}\par}\smallskip 控制可返回的概率数及其语义 & 客户端实际请求 logprobs 时才有对应的额外输出。独立测采样核用时、响应字节和端到端吞吐。 \\
-
-\end{longtable}\endgroup
-
-\subsection{KV 容量、前缀复用与分层缓存}
-
-标准全注意力的 KV 随上下文增长。共享前缀按唯一物理块计容量，滑动窗口和 Mamba 层则按各自状态计量。增加显存预算能否改善吞吐，取决于原有容量是否限制了并发或触发重算。
-
-\begingroup\small\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}
-
-\begin{longtable}{@{}p{.39\linewidth}p{.585\linewidth}@{}}
-
-\toprule 配置与作用 & 适用条件与观测量 \\ \midrule\endfirsthead
-
-\toprule 配置与作用 & 适用条件与观测量（续） \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright \nolinkurl{--gpu-memory-utilization}\par}\smallskip 给该实例的模型执行器设显存预算比例，影响可用于 KV 的余量 & 同卡其他进程占用会压缩余量。测峰值显存、初始化日志的可用 KV token 数和抢占次数。 \\
-
-{\raggedright \nolinkurl{--kv-cache-memory-bytes}\par}\smallskip 显式指定每 GPU 的 KV 字节预算。设置后优先于上一项的自动 KV 预算 & 跨实验对齐容量时优先记录这个字节数。预留激活与图捕获空间，检查峰值和 OOM。 \\
-
-{\raggedright \nolinkurl{--kv-cache-dtype}\allowbreak，\nolinkurl{--kv-cache-dtype-skip-layers}\par}\smallskip 改 KV 每元素字节数，可令指定层保留较高精度 & BF16 到 FP8 使适用层 KV 载荷约减半。固定批次测单步流量，再扫并发测容量收益。单独检验长上下文质量。 \\
-
-{\raggedright \nolinkurl{--block-size}\par}\smallskip 改物理 KV 块粒度，影响尾块浪费和块表开销 & 小块可省碎片，支持值依后端。用真实长短分布统计已分配块、有效 token 与步时。 \\
-
-{\raggedright \nolinkurl{--enable-prefix-caching}\par}\smallskip 对相同且仍驻留的前缀复用已算 KV & 冷启动、命中、缓存逐出三个场景单测。取命中 token / 查询 token，并核对 TTFT 和 prefill 实际工作量。 \\
-
-{\raggedright \nolinkurl{--prefix-match-unit}\allowbreak，\nolinkurl{--prefix-cache-retention-interval}\par}\smallskip 前者改匹配粒度，后者改滑动窗口或 Mamba 检查点密度 & 匹配单位需符合各组块长约束。分离测命中长度、检查点显存、命中后重算 token。长前缀并不保证命中点有可恢复状态。 \\
-
-{\raggedright \nolinkurl{--kv-offloading-size}\allowbreak，\nolinkurl{--kv-offloading-backend}\par}\smallskip 增加 CPU 侧 KV 缓冲。TP>1 时大小为 TP 组总量，单位 GiB & 先比较被逐出后会再次使用的比例，再看恢复时间和互连字节。更多容量有时会转化为更多搬运。 \\
-
-{\raggedright \nolinkurl{--disable-cascade-attn}\par}\smallskip 关闭可用的级联注意力路径 & 让相同长前缀请求同批解码，单独比较内核、HBM 流量与步时。普通前缀计算命中和批内公共 KV 读取是两种收益。 \\
-
-{\raggedright \nolinkurl{--cpu-offload-gb}\allowbreak，\nolinkurl{--offload-backend}\par}\smallskip 将部分权重卸到 CPU，后端决定按需访问或分组预取等机制 & 适用于模型放不下或显存另有用途。测 主机到设备字节、每轮时间与空出的 KV 容量，和 KV 卸载分别核算。 \\
-
-\end{longtable}\endgroup
-
-\subsection{批处理、调度预算与排队}
-
-客户端已经提交、调度器已准入、GPU 当前正在执行的序列数可以相差很大。长输入还可以跨多轮处理。区分这三个计数，才能判断增加的延迟来自队列还是执行。
-
-\begingroup\small\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}
-
-\begin{longtable}{@{}p{.39\linewidth}p{.585\linewidth}@{}}
-
-\toprule 配置与作用 & 适用条件与观测量 \\ \midrule\endfirsthead
-
-\toprule 配置与作用 & 适用条件与观测量（续） \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright \nolinkurl{--max-num-batched-tokens}\par}\smallskip 限制一轮处理的 token 数，给 prefill 块和 decode 分配总预算 & 小预算常缩短旧请求的 ITL，大预算常缩短新长输入的 TTFT。扫三档，联合看吞吐、TTFT、ITL。 \\
-
-{\raggedright \nolinkurl{--max-num-scheduled-tokens}\par}\smallskip 限制调度器一轮可发出的 token 数，可低于执行预算，为投机等留余量 & 对比调度 token、实际执行 token、实际提交输出三种计数。上限过低可能导致执行容量闲置。 \\
-
-{\raggedright \nolinkurl{--max-num-seqs}\allowbreak，\nolinkurl{--max-num-active-seqs}\par}\smallskip 前者影响每轮序列和 runner 形状容量，后者单设 RUNNING 准入限额且不能超过前者 & 固定前者只扫后者，可分辨批次变小和图捕获容量改变。记录实际批次、排队与 TPOT。 \\
-
-{\raggedright \nolinkurl{--enable-chunked-prefill}\par}\smallskip 将长输入切到多轮，与 decode 混排 & 可以处理长于单轮预算的输入。观察长输入抵达前后的 token 停顿及 TTFT，按长短请求分别统计。 \\
-
-{\raggedright \nolinkurl{--long-prefill-token-threshold}\allowbreak，\nolinkurl{--long-prefill-token-threshold-adaptive}\par}\smallskip 限制有竞争时的长输入分块。自适应项根据等待和运行请求数调节下限 & 单一长请求不能代表混合负载。在不同长短请求配比下测量，记录每次获分配的 token 和队首等待。 \\
-
-{\raggedright \nolinkurl{--scheduler-reserve-full-isl}\allowbreak，\nolinkurl{--watermark}\par}\smallskip 前者准入前检查完整输入的空间，后者给运行中请求留空闲 KV 块 & 能降低反复抢占，代价是少准入或多排队。用相同到达序列看抢占、TTFT 尾部与达标请求数。 \\
-
-{\raggedright \nolinkurl{--async-scheduling}\par}\smallskip 让部分 CPU 调度与 GPU 执行重叠 & 当时间线上有可遮蔽的 host 间隙才可能获益。保持相同形状比较 GPU 空闲间隔、调度耗时和端到端表现。 \\
-
-{\raggedright \nolinkurl{--max-num-queued-reqs}\allowbreak，\nolinkurl{--max-num-queued-tokens}\par}\smallskip 限制 API 进程看到的在途请求或 prefill 积压。过限会返回 503 & 单看成功请求的 P99 会漏掉被拒请求。固定到达率，同时报告 503、完成比例和 goodput。 \\
-
-{\raggedright \nolinkurl{--scheduling-policy}\par}\smallskip 选择 FCFS 或按优先级调度 & 提高高优请求体验可能让低优请求等待更久。按优先级分别查看 TTFT 尾部和完成率。 \\
-
-{\raggedright \nolinkurl{--stream-interval}\par}\smallskip 缓冲若干生成 token 再流式发送，降低前端发送频率 & 可降低 host 开销，也会改变用户看见的停顿。配对记录引擎步时、客户端数据块间隔与输出 token/s。 \\
-
-\end{longtable}\endgroup
-
-\subsection{多卡并行、通信与分池}
-
-在同一张拓扑图上标出物理 GPU、各并行组及通信链路。P/D 分池时还要标出 KV 的发送端、接收端与可用于传输的带宽。
-
-\begingroup\small\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}
-
-\begin{longtable}{@{}p{.39\linewidth}p{.585\linewidth}@{}}
-
-\toprule 配置与作用 & 适用条件与观测量 \\ \midrule\endfirsthead
-
-\toprule 配置与作用 & 适用条件与观测量（续） \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright \nolinkurl{--tensor-parallel-size}\par}\smallskip 对单模型实例的张量运算分片，影响权重、KV 的 rank 布局与 collective & 同卡数比较诸如四个 TP2 副本与一个 TP8 实例。记录单请求延迟、整组吞吐、KV 副本与通信耗时。 \\
-
-{\raggedright \nolinkurl{--pipeline-parallel-size}\par}\smallskip 按层划分流水线阶段 & 可缓解每卡权重容量或跨节点通信压力。低并发时气泡明显。记录各阶段忙闲、首包与稳态吞吐。 \\
-
-{\raggedright \nolinkurl{--data-parallel-size}\allowbreak，\nolinkurl{--data-parallel-size-local}\par}\smallskip 改 DP 组数与本节点分布。MoE 会结合 TP、PCP、DP 决定专家分片 & 必须记录路由策略与总卡数。逐副本检查请求/秒、复用命中与最忙 rank。独立稠密实例也可作同卡数基线。 \\
-
-{\raggedright \nolinkurl{--decode-context-parallel-size}\allowbreak，\nolinkurl{--dcp-comm-backend}\par}\smallskip 分摊 decode KV。无 PCP 时复用 TP ranks，需额外通信 & 当 TP 超过可分 KV 头数时，主要机会来自减少副本。比较各卡 KV 字节、通信负载和长上下文步时。 \\
-
-{\raggedright \nolinkurl{--prefill-context-parallel-size}\par}\smallskip 对长输入做上下文并行 & 需要支持该模型/布局，增加跨卡数据交换。按长度分桶测 TTFT，检查短输入退化以及固定卡数下的副本数量。 \\
-
-{\raggedright \nolinkurl{--enable-expert-parallel}\allowbreak，\nolinkurl{--all2all-backend}\par}\smallskip 将 MoE 层改为专家分片并选择分发/回收路径 & 用偏斜与均匀路由分别回放，测 dispatch、expert、combine 三段，另外看最慢 rank。 \\
-
-{\raggedright \nolinkurl{--enable-eplb}\allowbreak，\nolinkurl{--eplb-config}\par}\smallskip 调整专家均衡。可能涉及专家副本、统计与重排 & 有持续热门专家时更有价值。记录每个 rank 的 token 数、重排成本和高分位步时。 \\
-
-{\raggedright \nolinkurl{--enable-dbo}\allowbreak，\nolinkurl{--dbo-decode-token-threshold}\allowbreak，\nolinkurl{--dbo-prefill-token-threshold}\par}\smallskip 在满足阈值的批次中用两个微批重叠计算与通信 & DBO 作用于一次执行中的微批，P/D 分池作用于部署资源。看通信被遮蔽的时段、拆分后的矩阵大小及总轮时。 \\
-
-{\raggedright \nolinkurl{--disable-custom-all-reduce}\par}\smallskip 让 TP collective 切换实现路径。可用于判断自定义核收益 & 在相同拓扑和真实消息大小下比较耗时。同时测不同批次，避免小消息结果支配总排序。 \\
-
-{\raggedright \nolinkurl{--kv-transfer-config}\par}\smallskip 为分布式 KV 传输选择 connector、角色等设置，是 P/D 分池的重要入口 & 还要配置相容的发送/接收两侧和网络。核对实际传输字节、重叠、两池负载，在固定总卡数下比较 goodput。 \\
-
-\end{longtable}\endgroup
-
-\subsection{投机解码与目标验证}
-
-若普通一步耗时为 $t_0$、投机一轮耗时为 $t_r$、每轮平均提交 $m$ 个输出，则相同并发下的 decode 加速近似为 $m t_0/t_r$。实际比较还要考虑草稿占用的额外显存，以及随之变化的可服务并发。
-
-\begingroup\small\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}
-
-\begin{longtable}{@{}p{.39\linewidth}p{.585\linewidth}@{}}
-
-\toprule 配置与作用 & 适用条件与观测量 \\ \midrule\endfirsthead
-
-\toprule 配置与作用 & 适用条件与观测量（续） \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright \nolinkurl{--spec-method}\allowbreak 或 \nolinkurl{--speculative-config.method}\par}\smallskip 选择投机方法，如 n-gram、草稿模型或受支持的多 token 预测 & 先验证目标模型、草稿及后端能组成可运行配置。固定任务和采样，分别回放重复文本、代码、自由生成。 \\
-
-{\raggedright \nolinkurl{--spec-model}\allowbreak 或 \nolinkurl{--speculative-config.model}\par}\smallskip 指定草稿权重、EAGLE 头等 & 更强草稿可能提高接受率，也会增加权重、起草时间与显存。测草稿耗时、验证耗时和最大可服务并发。 \\
-
-{\raggedright \nolinkurl{--spec-tokens}\allowbreak 或 \nolinkurl{--speculative-config.num_speculative_tokens}\par}\smallskip 每轮提议的深度，改变可验证位置和临时 KV & 用同一负载扫深度，在轮时增加前后对比每轮实际提交数。临近 EOS 的最后一轮单列。 \\
-
-{\raggedright \nolinkurl{--speculative-config.draft_tensor_parallel_size}\par}\smallskip 改草稿网络的 TP 布局 & 需满足方法和实现约束。不同布局改变通信与权重占用。验证草稿/目标关键路径和每卡峰值。 \\
-
-{\raggedright \nolinkurl{--speculative-config.prompt_lookup_min}\allowbreak，\nolinkurl{prompt_lookup_max}\par}\smallskip 控制 n-gram 方案匹配的窗口范围 & 输入内重复度较高时可能获得低成本候选。按负载类型报告有提议的轮次比例、接受长度和 CPU 成本。 \\
-
-{\raggedright \nolinkurl{--speculative-config.num_speculative_tokens_per_batch_size}\par}\smallskip 允许按批量选择不同草稿深度 & 高并发与低并发最优深度可能不同。用未参与选档的到达轨迹检查跨档边界、goodput 和 TPOT。 \\
-
-{\raggedright \nolinkurl{--per-request-spec-decode-metrics}\par}\smallskip 按请求返回摘要或细粒度接受统计，适用单序列请求 & 验证低接受率来自哪类提示词或第几个草稿位置。详细模式带来额外输出，另做关闭采集的性能对照。 \\
-
-\end{longtable}\endgroup
-
-例如，令方法为 \texttt{ngram}，将 \nolinkurl{num_speculative_tokens} 设为 3，\nolinkurl{prompt_lookup_min} 与 \nolinkurl{prompt_lookup_max} 分别设为 2、4，即可在对应配置下比较匹配与未匹配轮次。以整轮提交数除以包括查找、目标验证与回滚的总时长，评价低成本提议对解码的贡献。
-
-\subsection{编译、图捕获与计算内核}
-
-小批 decode 常由多个短 kernel 组成。图重放能减少 launch 间隙，图捕获也会占用部分 KV 可用显存。对照时分别计初次启动、预热和稳态成本。
-
-\begingroup\small\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}
-
-\begin{longtable}{@{}p{.39\linewidth}p{.585\linewidth}@{}}
-
-\toprule 配置与作用 & 适用条件与观测量 \\ \midrule\endfirsthead
-
-\toprule 配置与作用 & 适用条件与观测量（续） \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright \nolinkurl{--enforce-eager}\par}\smallskip 强制 eager 路径，提供关闭图等机制的诊断对照 & 同样的批次、序列长度、精度分别测。该开关可能同时改变多条执行路径。通过时间线拆解 launch 和 kernel 时间。 \\
-
-{\raggedright \nolinkurl{--compilation-config}\par}\smallskip 配置编译模式、后端、形状和优化 pass，例如 \nolinkurl{mode}、\nolinkurl{backend}、\nolinkurl{cudagraph_mode} & 每轮改一个字段，保留完整解析配置。观察启动时间、首次命中、回退、数值一致性与稳态速度。 \\
-
-{\raggedright \nolinkurl{--cudagraph-capture-sizes}\allowbreak，\nolinkurl{--max-cudagraph-capture-size}\par}\smallskip 指定捕获的形状集合或上限 & 过宽会延长启动、挤占 KV。过窄会使常见形状得不到覆盖。用真实批次直方图选形状，比较图内/图外耗时和可用 KV。 \\
-
-{\raggedright \nolinkurl{--optimization-level}\allowbreak，\nolinkurl{--performance-mode}\par}\smallskip 前者改变编译优化组合，后者体现交互、均衡、吞吐的运行倾向 & 两者均可能同时改动多项策略。保留自动推导结果，在低并发与饱和区分别比较首 token、TPOT、吞吐。 \\
-
-{\raggedright \nolinkurl{--attention-backend}\allowbreak，\nolinkurl{--attention-config}\par}\smallskip 改 attention 内核及其配置。影响 KV 布局、支持的 dtype 和可用形状 & 在 prefill/decode、短/长上下文各取代表 shape，记录最终选中后端、正确性与 HBM 字节。 \\
-
-{\raggedright \nolinkurl{--linear-backend}\allowbreak，\nolinkurl{--moe-backend}\par}\smallskip 选择线性矩阵乘或专家计算实现 & 硬件、量化格式、路由负载共同限制可选集合。测真实 shape 分布的加权用时，再看端到端变化。 \\
-
-{\raggedright \nolinkurl{--enable-flashinfer-autotune}\par}\smallskip 在预热期为支持的 FlashInfer kernel 选择实现 & 把增加的初始化时间和稳态节省分开。用典型服务寿命估算能否收回预热成本。 \\
-
-\end{longtable}\endgroup
-
-\subsection{服务前端、加载与特殊负载}
-
-客户端看到的首 token 时延包含分词、模板渲染、可能的多模态预处理和队列时间。对这些设置的判断需要同时保留客户端与引擎阶段计时。
-
-\begingroup\small\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}
-
-\begin{longtable}{@{}p{.39\linewidth}p{.585\linewidth}@{}}
-
-\toprule 配置与作用 & 适用条件与观测量 \\ \midrule\endfirsthead
-
-\toprule 配置与作用 & 适用条件与观测量（续） \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright \nolinkurl{--api-server-count}\allowbreak，\nolinkurl{--renderer-num-workers}\par}\smallskip 调整 API 进程和在线渲染/分词的线程池 & CPU 饱和时可能减轻排队。增加进程也会重复部分缓存、争用 CPU。分别检查 tokenization、CPU、RSS 与 GPU 空闲间隔。 \\
-
-{\raggedright \nolinkurl{--enable-prompt-tokens-details}\allowbreak，\nolinkurl{--enable-per-request-metrics}\par}\smallskip 在响应中返回 prompt 细分或每请求耗时 & 利于核对客户端看到的缓存与服务端阶段。对输出字节和总体速度做有/无观测的对照。 \\
-
-{\raggedright \nolinkurl{--tool-call-parser}\allowbreak，\nolinkurl{--tool-strict-level}\allowbreak，\nolinkurl{--structured-outputs-config}\par}\smallskip 分别涉及工具结果解析、严格程度、结构化输出后端 & 用同一工具 schema、有效调用率、参数正确率比较。额外工作有时来自 token 生成约束，有时来自后处理。 \\
-
-{\raggedright \nolinkurl{--lora-modules}\allowbreak，\nolinkurl{--enable-lora}\allowbreak，\nolinkurl{--max-loras}\allowbreak，\nolinkurl{--max-lora-rank}\par}\smallskip 注册适配器并决定批内适配器种类和秩的容量 & 冻结真实适配器流量、租户分布与质量需求。测适配器换入、批次形状、额外显存及耗时。 \\
-
-{\raggedright \nolinkurl{--limit-mm-per-prompt}\allowbreak，\nolinkurl{--mm-processor-cache-gb}\allowbreak，\nolinkurl{--mm-encoder-tp-mode}\par}\smallskip 控制模态输入数量、CPU 预处理复用以及编码器的权重分片/数据分片 & 固定图像像素、视频帧、处理器和请求比例。观察多份 CPU 缓存内存、编码器 GPU 时间、TTFT 与文本阶段的变化。 \\
-
-{\raggedright \nolinkurl{--load-format}\allowbreak，\nolinkurl{--safetensors-load-strategy}\par}\smallskip 控制权重如何从磁盘或网络文件系统读入，以及 CPU 内存的使用 & 冷启动 SLO 关心加载总时长和 RSS。稳态基准在同样预热以后计时。重复启动时标明页缓存冷热。 \\
-
-\end{longtable}\endgroup
-
-\subsection{计数器、日志与性能追踪}
-
-追踪用于定位原因。对外报告的稳态结果，应来自与基准相同观测强度的另一轮运行。
-
-\begingroup\small\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.16}
-
-\begin{longtable}{@{}p{.39\linewidth}p{.585\linewidth}@{}}
-
-\toprule 配置与作用 & 适用条件与观测量 \\ \midrule\endfirsthead
-
-\toprule 配置与作用 & 适用条件与观测量（续） \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright \nolinkurl{--kv-cache-metrics}\allowbreak，\nolinkurl{--kv-cache-metrics-sample}\par}\smallskip 抽样看块寿命、空闲时间与复用间隔 & 保持统计开启，记清采样率。块驻留统计与前缀 token 命中是不同量。 \\
-
-{\raggedright \nolinkurl{--cudagraph-metrics}\allowbreak，\nolinkurl{--jit-monitor-mode}\par}\smallskip 了解图使用和预热后仍出现的 JIT & 同时记录请求形状和时间戳。偶发编译会抬高尾延迟，而稳定后均值变化可能很小。 \\
-
-{\raggedright \nolinkurl{--enable-mfu-metrics}\allowbreak，\nolinkurl{--enable-layerwise-nvtx-tracing}\par}\smallskip 给 FLOPs 利用率和逐层时间线提供线索 & 低 MFU 也可来自带宽、通信或小批次。结合 DRAM 字节、collective 及主机间隙判断。 \\
-
-{\raggedright \nolinkurl{--collect-detailed-traces}\allowbreak，\nolinkurl{--otlp-traces-endpoint}\allowbreak，\nolinkurl{--profiler-config}\par}\smallskip 追踪阶段、关键路径与内核，检查实际机制 & 在短代表窗口采样，另做相同负载、关闭重型追踪的性能运行。 \\
-
-{\raggedright \nolinkurl{--enable-log-requests}\allowbreak，\nolinkurl{--enable-log-outputs}\allowbreak，\nolinkurl{--max-log-len}\par}\smallskip 记录输入输出路径上的日志工作 & 当高并发或输出很长时，字符串转换和 IO 可能出现在关键路径。保留相同采样比例，对比主机 CPU 与吞吐。 \\
-
-\end{longtable}\endgroup
-
-\subsection{服务启动参数的版本索引}\label{sec:cliindex}
-下表按官方服务启动接口的配置分组排列。每行先给出主参数，再给出该行可用的简写与反向开关。布尔型的反向开关显式关闭同一项设置；配置文件或嵌套对象内的字段，可在相应组的接口定义中展开。本版本共列 316 个主参数，计入别名和反向开关为 428 种拼写。运行时保留解析后的生效配置，便于跨机器或跨后端复核。
-
-\subsubsection{启动方式（Arguments，12 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--headless}}\par} & 启动只运行引擎的节点 \\
-
-{\raggedright {\footnotesize\texttt{--api-server-count}}\newline {\footnotesize\texttt{-asc}}\par} & 设置 API 服务进程数 \\
-
-{\raggedright {\footnotesize\texttt{--config}}\par} & 从 YAML 导入启动设置 \\
-
-{\raggedright {\footnotesize\texttt{--grpc}}\par} & 切换为 Python gRPC 服务入口 \\
-
-{\raggedright {\footnotesize\texttt{--disable-log-stats}}\par} & 关闭统计日志 \\
-
-{\raggedright {\footnotesize\texttt{--aggregate-engine-logging}}\par} & 合并多个引擎的统计日志 \\
-
-{\raggedright {\footnotesize\texttt{--fail-on-environ-validation}}\newline {\footnotesize\texttt{--no-fail-on-environ-validation}}\par} & 决定环境校验失败时是否报错 \\
-
-{\raggedright {\footnotesize\texttt{--shutdown-timeout}}\par} & 限制停机等待时间 \\
-
-{\raggedright {\footnotesize\texttt{--gdn-prefill-backend}}\par} & 选择 Gated DeltaNet 的 prefill 后端 \\
-
-{\raggedright {\footnotesize\texttt{--kda-prefill-backend}}\par} & 选择 KDA 的 prefill 后端 \\
-
-{\raggedright {\footnotesize\texttt{--kda-decode-backend}}\par} & 选择 KDA 的 decode 后端 \\
-
-{\raggedright {\footnotesize\texttt{--enable-log-requests}}\newline {\footnotesize\texttt{--no-enable-log-requests}}\par} & 记录请求信息 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{服务前端（Frontend，61 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--lora-modules}}\par} & 注册可服务的 LoRA 适配器 \\
-
-{\raggedright {\footnotesize\texttt{--chat-template}}\par} & 选择消息到提示词的模板 \\
-
-{\raggedright {\footnotesize\texttt{--chat-template-content-format}}\par} & 选择传给模板的消息内容格式 \\
-
-{\raggedright {\footnotesize\texttt{--trust-request-chat-template}}\newline {\footnotesize\texttt{--no-trust-request-chat-template}}\par} & 允许请求指定聊天模板 \\
-
-{\raggedright {\footnotesize\texttt{--trust-request-mm-kwargs}}\newline {\footnotesize\texttt{--no-trust-request-mm-kwargs}}\par} & 允许请求指定多模态处理参数 \\
-
-{\raggedright {\footnotesize\texttt{--default-chat-template-kwargs}}\par} & 设置模板默认参数 \\
-
-{\raggedright {\footnotesize\texttt{--response-role}}\par} & 设置生成消息的角色 \\
-
-{\raggedright {\footnotesize\texttt{--return-tokens-as-token-ids}}\newline {\footnotesize\texttt{--no-return-tokens-as-token-ids}}\par} & 用 token ID 表示无法直接返回的 token 文本 \\
-
-{\raggedright {\footnotesize\texttt{--enable-auto-tool-choice}}\newline {\footnotesize\texttt{--no-enable-auto-tool-choice}}\par} & 允许模型自动选择工具 \\
-
-{\raggedright {\footnotesize\texttt{--exclude-tools-when-tool-choice-none}}\newline {\footnotesize\texttt{--no-exclude-tools-when-tool-choice-none}}\par} & 工具选择为 none 时省去工具定义 \\
-
-{\raggedright {\footnotesize\texttt{--tool-call-parser}}\par} & 指定工具调用解析器 \\
-
-{\raggedright {\footnotesize\texttt{--tool-parser-plugin}}\par} & 加载自定义工具解析器 \\
-
-{\raggedright {\footnotesize\texttt{--tool-strict-level}}\par} & 约束工具调用封装或参数结构 \\
-
-{\raggedright {\footnotesize\texttt{--tool-server}}\par} & 指定工具服务端点 \\
-
-{\raggedright {\footnotesize\texttt{--max-log-len}}\par} & 限制日志显示的输入长度 \\
-
-{\raggedright {\footnotesize\texttt{--enable-prompt-tokens-details}}\newline {\footnotesize\texttt{--no-enable-prompt-tokens-details}}\par} & 在响应中报告 prompt token 细分 \\
-
-{\raggedright {\footnotesize\texttt{--enable-per-request-metrics}}\newline {\footnotesize\texttt{--no-enable-per-request-metrics}}\par} & 在响应中报告请求耗时 \\
-
-{\raggedright {\footnotesize\texttt{--enable-server-load-tracking}}\newline {\footnotesize\texttt{--no-enable-server-load-tracking}}\par} & 跟踪服务器负载 \\
-
-{\raggedright {\footnotesize\texttt{--enable-force-include-usage}}\newline {\footnotesize\texttt{--no-enable-force-include-usage}}\par} & 强制响应包含用量统计 \\
-
-{\raggedright {\footnotesize\texttt{--sse-keep-alive-interval}}\par} & 设置 SSE 保活间隔 \\
-
-{\raggedright {\footnotesize\texttt{--enable-tokenizer-info-endpoint}}\newline {\footnotesize\texttt{--no-enable-tokenizer-info-endpoint}}\par} & 提供分词器信息接口 \\
-
-{\raggedright {\footnotesize\texttt{--enable-log-outputs}}\newline {\footnotesize\texttt{--no-enable-log-outputs}}\par} & 记录模型输出 \\
-
-{\raggedright {\footnotesize\texttt{--enable-log-deltas}}\newline {\footnotesize\texttt{--no-enable-log-deltas}}\par} & 记录流式增量输出 \\
-
-{\raggedright {\footnotesize\texttt{--cohere-is-reasoning-model}}\newline {\footnotesize\texttt{--no-cohere-is-reasoning-model}}\par} & 设置 Cohere 接口的推理模型标记 \\
-
-{\raggedright {\footnotesize\texttt{--cohere-format}}\par} & 选择 Cohere 消息格式 \\
-
-{\raggedright {\footnotesize\texttt{--anthropic-disabled-thinking-effort}}\par} & 映射 Anthropic 接口关闭思考时的推理强度 \\
-
-{\raggedright {\footnotesize\texttt{--log-error-stack}}\newline {\footnotesize\texttt{--no-log-error-stack}}\par} & 输出错误堆栈 \\
-
-{\raggedright {\footnotesize\texttt{--tokens-only}}\newline {\footnotesize\texttt{--no-tokens-only}}\par} & 启用仅 token 的前端路径 \\
-
-{\raggedright {\footnotesize\texttt{--enable-scale-out}}\newline {\footnotesize\texttt{--no-enable-scale-out}}\par} & 注册分离渲染和推理端点 \\
-
-{\raggedright {\footnotesize\texttt{--fingerprint-mode}}\par} & 选择服务指纹模式 \\
-
-{\raggedright {\footnotesize\texttt{--fingerprint-value}}\par} & 指定固定服务指纹 \\
-
-{\raggedright {\footnotesize\texttt{--host}}\par} & 绑定监听地址 \\
-
-{\raggedright {\footnotesize\texttt{--port}}\par} & 设置服务端口 \\
-
-{\raggedright {\footnotesize\texttt{--grpc-port}}\par} & 设置 Rust 前端的 gRPC 端口 \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-supervisor-port}}\par} & 设置 DP 监督服务端口 \\
-
-{\raggedright {\footnotesize\texttt{--dp-supervisor-probe-interval-s}}\par} & 设置 DP 健康探测间隔 \\
-
-{\raggedright {\footnotesize\texttt{--dp-supervisor-probe-timeout-s}}\par} & 设置单次 DP 健康探测超时 \\
-
-{\raggedright {\footnotesize\texttt{--dp-supervisor-probe-failure-threshold}}\par} & 设置 DP 连续失败判定阈值 \\
-
-{\raggedright {\footnotesize\texttt{--uds}}\par} & 绑定 Unix 域套接字 \\
-
-{\raggedright {\footnotesize\texttt{--uvicorn-log-level}}\par} & 设置 HTTP 服务器日志级别 \\
-
-{\raggedright {\footnotesize\texttt{--disable-uvicorn-access-log}}\newline {\footnotesize\texttt{--no-disable-uvicorn-access-log}}\par} & 关闭 HTTP 访问日志 \\
-
-{\raggedright {\footnotesize\texttt{--disable-access-log-for-endpoints}}\par} & 排除指定端点的访问日志 \\
-
-{\raggedright {\footnotesize\texttt{--allow-credentials}}\newline {\footnotesize\texttt{--no-allow-credentials}}\par} & 配置跨域凭据 \\
-
-{\raggedright {\footnotesize\texttt{--allowed-origins}}\par} & 配置允许的跨域来源 \\
-
-{\raggedright {\footnotesize\texttt{--allowed-methods}}\par} & 配置允许的 HTTP 方法 \\
-
-{\raggedright {\footnotesize\texttt{--allowed-headers}}\par} & 配置允许的请求头 \\
-
-{\raggedright {\footnotesize\texttt{--api-key}}\par} & 设置 API 认证密钥 \\
-
-{\raggedright {\footnotesize\texttt{--ssl-keyfile}}\par} & 设置 TLS 私钥文件 \\
-
-{\raggedright {\footnotesize\texttt{--ssl-certfile}}\par} & 设置 TLS 证书链 \\
-
-{\raggedright {\footnotesize\texttt{--ssl-ca-certs}}\par} & 设置 TLS CA 证书 \\
-
-{\raggedright {\footnotesize\texttt{--enable-ssl-refresh}}\newline {\footnotesize\texttt{--no-enable-ssl-refresh}}\par} & 允许 TLS 证书刷新 \\
-
-{\raggedright {\footnotesize\texttt{--ssl-cert-reqs}}\par} & 设置客户端证书校验方式 \\
-
-{\raggedright {\footnotesize\texttt{--ssl-ciphers}}\par} & 设置 TLS 密码套件 \\
-
-{\raggedright {\footnotesize\texttt{--root-path}}\par} & 设置反向代理路径前缀 \\
-
-{\raggedright {\footnotesize\texttt{--middleware}}\par} & 加载 ASGI 中间件 \\
-
-{\raggedright {\footnotesize\texttt{--enable-request-id-headers}}\newline {\footnotesize\texttt{--no-enable-request-id-headers}}\par} & 返回请求标识头 \\
-
-{\raggedright {\footnotesize\texttt{--disable-fastapi-docs}}\newline {\footnotesize\texttt{--no-disable-fastapi-docs}}\par} & 关闭在线 API 文档 \\
-
-{\raggedright {\footnotesize\texttt{--h11-max-incomplete-event-size}}\par} & 限制 h11 未完成事件大小 \\
-
-{\raggedright {\footnotesize\texttt{--h11-max-header-count}}\par} & 限制 HTTP 请求头数量 \\
-
-{\raggedright {\footnotesize\texttt{--enable-offline-docs}}\newline {\footnotesize\texttt{--no-enable-offline-docs}}\par} & 提供本地静态 API 文档 \\
-
-{\raggedright {\footnotesize\texttt{--enable-flash-late-interaction}}\newline {\footnotesize\texttt{--no-enable-flash-late-interaction}}\par} & 在服务前端加速 late-interaction 评分 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{模型与计算类型（ModelConfig，46 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--model}}\par} & 指定目标模型 \\
-
-{\raggedright {\footnotesize\texttt{--runner}}\par} & 选择生成或池化等运行器 \\
-
-{\raggedright {\footnotesize\texttt{--convert}}\par} & 选择模型转换方式 \\
-
-{\raggedright {\footnotesize\texttt{--tokenizer}}\par} & 指定分词器 \\
-
-{\raggedright {\footnotesize\texttt{--tokenizer-mode}}\par} & 选择分词器实现 \\
-
-{\raggedright {\footnotesize\texttt{--trust-remote-code}}\newline {\footnotesize\texttt{--no-trust-remote-code}}\par} & 允许加载模型仓库自定义代码 \\
-
-{\raggedright {\footnotesize\texttt{--dtype}}\par} & 选择模型计算类型 \\
-
-{\raggedright {\footnotesize\texttt{--seed}}\par} & 固定随机种子 \\
-
-{\raggedright {\footnotesize\texttt{--hf-config-path}}\par} & 覆盖模型配置路径 \\
-
-{\raggedright {\footnotesize\texttt{--allowed-local-media-path}}\par} & 限定可读取的本地媒体目录 \\
-
-{\raggedright {\footnotesize\texttt{--allowed-media-domains}}\par} & 限定可获取媒体的域名 \\
-
-{\raggedright {\footnotesize\texttt{--revision}}\par} & 固定目标模型 revision \\
-
-{\raggedright {\footnotesize\texttt{--code-revision}}\par} & 固定自定义代码 revision \\
-
-{\raggedright {\footnotesize\texttt{--tokenizer-revision}}\par} & 固定分词器 revision \\
-
-{\raggedright {\footnotesize\texttt{--max-model-len}}\par} & 限制单请求上下文长度 \\
-
-{\raggedright {\footnotesize\texttt{--quantization}}\newline {\footnotesize\texttt{-q}}\par} & 指定权重量化方法 \\
-
-{\raggedright {\footnotesize\texttt{--quantization-config}}\par} & 配置量化细节 \\
-
-{\raggedright {\footnotesize\texttt{--allow-deprecated-quantization}}\newline {\footnotesize\texttt{--no-allow-deprecated-quantization}}\par} & 允许已弃用的量化方法 \\
-
-{\raggedright {\footnotesize\texttt{--enforce-eager}}\newline {\footnotesize\texttt{--no-enforce-eager}}\par} & 强制 eager 执行 \\
-
-{\raggedright {\footnotesize\texttt{--enable-return-routed-experts}}\newline {\footnotesize\texttt{--no-enable-return-routed-experts}}\par} & 启用返回 MoE 路由专家标识 \\
-
-{\raggedright {\footnotesize\texttt{--return-sampling-mask}}\newline {\footnotesize\texttt{--no-return-sampling-mask}}\par} & 启用返回采样掩码 \\
-
-{\raggedright {\footnotesize\texttt{--max-logprobs}}\par} & 设置可返回的 logprob 数上限 \\
-
-{\raggedright {\footnotesize\texttt{--logprobs-mode}}\par} & 选择 logprobs 返回语义 \\
-
-{\raggedright {\footnotesize\texttt{--use-fp64-gumbel}}\newline {\footnotesize\texttt{--no-use-fp64-gumbel}}\par} & 提高 Gumbel 采样噪声精度 \\
-
-{\raggedright {\footnotesize\texttt{--enable-trace-replay}}\newline {\footnotesize\texttt{--no-enable-trace-replay}}\par} & 启用请求执行轨迹回放 \\
-
-{\raggedright {\footnotesize\texttt{--disable-sliding-window}}\newline {\footnotesize\texttt{--no-disable-sliding-window}}\par} & 禁用模型滑动窗口 \\
-
-{\raggedright {\footnotesize\texttt{--disable-cascade-attn}}\newline {\footnotesize\texttt{--no-disable-cascade-attn}}\par} & 禁用级联注意力优化 \\
-
-{\raggedright {\footnotesize\texttt{--skip-tokenizer-init}}\newline {\footnotesize\texttt{--no-skip-tokenizer-init}}\par} & 跳过服务端分词器初始化 \\
-
-{\raggedright {\footnotesize\texttt{--enable-prompt-embeds}}\newline {\footnotesize\texttt{--no-enable-prompt-embeds}}\par} & 允许传入 prompt embedding \\
-
-{\raggedright {\footnotesize\texttt{--served-model-name}}\par} & 设置 API 对外模型名 \\
-
-{\raggedright {\footnotesize\texttt{--config-format}}\par} & 选择配置文件解析格式 \\
-
-{\raggedright {\footnotesize\texttt{--hf-token}}\par} & 传入 Hugging Face 访问授权 \\
-
-{\raggedright {\footnotesize\texttt{--hf-overrides}}\par} & 覆盖 Hugging Face 模型配置字段 \\
-
-{\raggedright {\footnotesize\texttt{--model-class-overrides}}\par} & 覆盖模型类映射 \\
-
-{\raggedright {\footnotesize\texttt{--pooler-config}}\par} & 配置池化模型行为 \\
-
-{\raggedright {\footnotesize\texttt{--generation-config}}\par} & 选择生成参数配置来源 \\
-
-{\raggedright {\footnotesize\texttt{--override-generation-config}}\par} & 覆盖默认生成配置 \\
-
-{\raggedright {\footnotesize\texttt{--enable-sleep-mode}}\newline {\footnotesize\texttt{--no-enable-sleep-mode}}\par} & 启用模型休眠 \\
-
-{\raggedright {\footnotesize\texttt{--sleep-mode-offload-cudagraph}}\newline {\footnotesize\texttt{--no-sleep-mode-offload-cudagraph}}\par} & 休眠时卸载 CUDA 图相关内存 \\
-
-{\raggedright {\footnotesize\texttt{--sleep-preserve-parameter-names}}\par} & 指定休眠时保留的参数名 \\
-
-{\raggedright {\footnotesize\texttt{--enable-cumem-allocator}}\newline {\footnotesize\texttt{--no-enable-cumem-allocator}}\par} & 启用自定义 cuMem 分配器 \\
-
-{\raggedright {\footnotesize\texttt{--enable-nccl-comm-suspend}}\newline {\footnotesize\texttt{--no-enable-nccl-comm-suspend}}\par} & 允许休眠时释放 NCCL 通信器内存 \\
-
-{\raggedright {\footnotesize\texttt{--model-impl}}\par} & 选择模型实现 \\
-
-{\raggedright {\footnotesize\texttt{--logits-processors}}\par} & 注册 logits 处理器 \\
-
-{\raggedright {\footnotesize\texttt{--io-processor-plugin}}\par} & 选择输入输出处理插件 \\
-
-{\raggedright {\footnotesize\texttt{--renderer-num-workers}}\par} & 配置在线前端的渲染与分词线程 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{权重载入（LoadConfig，9 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--load-format}}\par} & 选择权重加载格式 \\
-
-{\raggedright {\footnotesize\texttt{--download-dir}}\par} & 设置权重下载目录 \\
-
-{\raggedright {\footnotesize\texttt{--safetensors-load-strategy}}\par} & 选择 safetensors 加载策略 \\
-
-{\raggedright {\footnotesize\texttt{--safetensors-prefetch-num-threads}}\par} & 配置权重预取线程数 \\
-
-{\raggedright {\footnotesize\texttt{--safetensors-prefetch-block-size}}\par} & 配置权重预取块大小 \\
-
-{\raggedright {\footnotesize\texttt{--model-loader-extra-config}}\par} & 传入加载器专用设置 \\
-
-{\raggedright {\footnotesize\texttt{--ignore-patterns}}\par} & 跳过匹配的权重文件 \\
-
-{\raggedright {\footnotesize\texttt{--use-tqdm-on-load}}\newline {\footnotesize\texttt{--no-use-tqdm-on-load}}\par} & 显示加载进度 \\
-
-{\raggedright {\footnotesize\texttt{--pt-load-map-location}}\par} & 指定 PyTorch 权重加载位置 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{注意力（AttentionConfig，1 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--attention-backend}}\par} & 选择注意力内核后端 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{Mamba 状态（MambaConfig，4 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--mamba-backend}}\par} & 选择 Mamba 计算后端 \\
-
-{\raggedright {\footnotesize\texttt{--mamba-ssu-algorithm}}\par} & 选择 Mamba 状态更新算法 \\
-
-{\raggedright {\footnotesize\texttt{--enable-mamba-cache-stochastic-rounding}}\newline {\footnotesize\texttt{--no-enable-mamba-cache-stochastic-rounding}}\par} & 启用 Mamba 缓存随机舍入 \\
-
-{\raggedright {\footnotesize\texttt{--mamba-cache-philox-rounds}}\par} & 设置随机舍入所用 Philox 轮数 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{结构化输出与推理解析（StructuredOutputsConfig，2 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--reasoning-parser}}\par} & 选择推理文本解析器 \\
-
-{\raggedright {\footnotesize\texttt{--reasoning-parser-plugin}}\par} & 加载外部推理解析插件 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{并行与通信（ParallelConfig，53 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--distributed-executor-backend}}\par} & 选择分布式执行后端 \\
-
-{\raggedright {\footnotesize\texttt{--pipeline-parallel-size}}\newline {\footnotesize\texttt{-pp}}\par} & 设置流水并行阶段数 \\
-
-{\raggedright {\footnotesize\texttt{--master-addr}}\par} & 设置分布式主节点地址 \\
-
-{\raggedright {\footnotesize\texttt{--master-port}}\par} & 设置分布式主端口 \\
-
-{\raggedright {\footnotesize\texttt{--nnodes}}\newline {\footnotesize\texttt{-n}}\par} & 设置多节点部署节点数 \\
-
-{\raggedright {\footnotesize\texttt{--node-rank}}\newline {\footnotesize\texttt{-r}}\par} & 指定本节点序号 \\
-
-{\raggedright {\footnotesize\texttt{--distributed-timeout-seconds}}\par} & 设置设备分布式操作超时 \\
-
-{\raggedright {\footnotesize\texttt{--cpu-distributed-timeout-seconds}}\par} & 设置 CPU 分布式操作超时 \\
-
-{\raggedright {\footnotesize\texttt{--numa-bind}}\newline {\footnotesize\texttt{--no-numa-bind}}\par} & 绑定 GPU worker 的 NUMA 资源 \\
-
-{\raggedright {\footnotesize\texttt{--numa-bind-nodes}}\par} & 指定 NUMA 节点 \\
-
-{\raggedright {\footnotesize\texttt{--numa-bind-cpus}}\par} & 指定 NUMA CPU 核 \\
-
-{\raggedright {\footnotesize\texttt{--device-ids}}\par} & 映射本地设备到物理 GPU \\
-
-{\raggedright {\footnotesize\texttt{--tensor-parallel-size}}\newline {\footnotesize\texttt{-tp}}\par} & 设置张量并行度 \\
-
-{\raggedright {\footnotesize\texttt{--decode-context-parallel-size}}\newline {\footnotesize\texttt{-dcp}}\par} & 设置 decode 上下文 KV 分片度 \\
-
-{\raggedright {\footnotesize\texttt{--dcp-comm-backend}}\par} & 选择 DCP 的集合通信后端 \\
-
-{\raggedright {\footnotesize\texttt{--dcp-q-replicate}}\newline {\footnotesize\texttt{--no-dcp-q-replicate}}\par} & 在 DCP 组内复制 MLA 查询投影 \\
-
-{\raggedright {\footnotesize\texttt{--dcp-kv-cache-interleave-size}}\par} & 设置旧式 DCP 缓存交错粒度 \\
-
-{\raggedright {\footnotesize\texttt{--cp-kv-cache-interleave-size}}\par} & 设置上下文并行 KV 的交错粒度 \\
-
-{\raggedright {\footnotesize\texttt{--prefill-context-parallel-size}}\newline {\footnotesize\texttt{-pcp}}\par} & 设置 prefill 上下文并行度 \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-size}}\newline {\footnotesize\texttt{-dp}}\par} & 设置数据并行组数 \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-rank}}\newline {\footnotesize\texttt{-dpn}}\par} & 指定数据并行 rank \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-start-rank}}\newline {\footnotesize\texttt{-dpr}}\par} & 指定本地数据并行起始 rank \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-size-local}}\newline {\footnotesize\texttt{-dpl}}\par} & 设置本地 DP 组数 \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-address}}\newline {\footnotesize\texttt{-dpa}}\par} & 设置 DP 协调地址 \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-rpc-port}}\newline {\footnotesize\texttt{-dpp}}\par} & 设置 DP RPC 端口 \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-backend}}\newline {\footnotesize\texttt{-dpb}}\par} & 选择 DP 后端 \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-hybrid-lb}}\newline {\footnotesize\texttt{--no-data-parallel-hybrid-lb}}\newline {\footnotesize\texttt{-dph}}\par} & 配置节点内与外部结合的 DP 均衡 \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-external-lb}}\newline {\footnotesize\texttt{--no-data-parallel-external-lb}}\newline {\footnotesize\texttt{-dpe}}\par} & 启用由外部进行 DP 路由 \\
-
-{\raggedright {\footnotesize\texttt{--data-parallel-multi-port-external-lb}}\newline {\footnotesize\texttt{-dpm}}\par} & 对外部路由开放多个 DP 端口 \\
-
-{\raggedright {\footnotesize\texttt{--enable-hc-sp}}\newline {\footnotesize\texttt{--no-enable-hc-sp}}\par} & 启用兼容模型的 HC 序列并行 \\
-
-{\raggedright {\footnotesize\texttt{--enable-expert-parallel}}\newline {\footnotesize\texttt{--no-enable-expert-parallel}}\newline {\footnotesize\texttt{-ep}}\par} & 对 MoE 层使用专家并行 \\
-
-{\raggedright {\footnotesize\texttt{--enable-batch-sharded-sampling}}\newline {\footnotesize\texttt{--no-enable-batch-sharded-sampling}}\par} & 跨 TP rank 对批次分片采样 \\
-
-{\raggedright {\footnotesize\texttt{--enable-ep-weight-filter}}\newline {\footnotesize\texttt{--no-enable-ep-weight-filter}}\par} & 加载时过滤非本 rank 专家权重 \\
-
-{\raggedright {\footnotesize\texttt{--all2all-backend}}\par} & 选择专家分发与回收通信后端 \\
-
-{\raggedright {\footnotesize\texttt{--enable-dbo}}\newline {\footnotesize\texttt{--no-enable-dbo}}\par} & 启用双微批计算通信重叠 \\
-
-{\raggedright {\footnotesize\texttt{--enable-shm-tensor-arena}}\newline {\footnotesize\texttt{--no-enable-shm-tensor-arena}}\par} & 广播大 CPU 张量时使用共享内存 \\
-
-{\raggedright {\footnotesize\texttt{--ubatch-size}}\par} & 设置微批大小 \\
-
-{\raggedright {\footnotesize\texttt{--enable-elastic-ep}}\newline {\footnotesize\texttt{--no-enable-elastic-ep}}\par} & 启用弹性专家并行 \\
-
-{\raggedright {\footnotesize\texttt{--elastic-ep-max-dp-size}}\par} & 限制弹性 EP 的最大 DP 规模 \\
-
-{\raggedright {\footnotesize\texttt{--dbo-decode-token-threshold}}\par} & 设置纯 decode 批次的 DBO 门槛 \\
-
-{\raggedright {\footnotesize\texttt{--dp-sync-interval}}\par} & 设置 DP 完成状态同步间隔 \\
-
-{\raggedright {\footnotesize\texttt{--dbo-prefill-token-threshold}}\par} & 设置含 prefill 批次的 DBO 门槛 \\
-
-{\raggedright {\footnotesize\texttt{--disable-nccl-for-dp-synchronization}}\newline {\footnotesize\texttt{--no-disable-nccl-for-dp-synchronization}}\par} & 改用非 NCCL 的 DP 同步 \\
-
-{\raggedright {\footnotesize\texttt{--enable-eplb}}\newline {\footnotesize\texttt{--no-enable-eplb}}\par} & 启用专家并行负载均衡 \\
-
-{\raggedright {\footnotesize\texttt{--eplb-config}}\par} & 配置专家均衡策略 \\
-
-{\raggedright {\footnotesize\texttt{--expert-placement-strategy}}\par} & 选择专家在物理 rank 上的放置方式 \\
-
-{\raggedright {\footnotesize\texttt{--max-parallel-loading-workers}}\par} & 限制并行加载 worker 数 \\
-
-{\raggedright {\footnotesize\texttt{--ray-workers-use-nsight}}\newline {\footnotesize\texttt{--no-ray-workers-use-nsight}}\par} & 启用 Ray worker 的 Nsight 分析 \\
-
-{\raggedright {\footnotesize\texttt{--disable-custom-all-reduce}}\newline {\footnotesize\texttt{--no-disable-custom-all-reduce}}\par} & 关闭自定义 all-reduce \\
-
-{\raggedright {\footnotesize\texttt{--worker-cls}}\par} & 指定 worker 类 \\
-
-{\raggedright {\footnotesize\texttt{--worker-extension-cls}}\par} & 指定 worker 扩展类 \\
-
-{\raggedright {\footnotesize\texttt{--enable-fault-tolerance}}\newline {\footnotesize\texttt{--no-enable-fault-tolerance}}\par} & 启用分布式容错 \\
-
-{\raggedright {\footnotesize\texttt{--fault-tolerance-config}}\par} & 配置容错机制 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{KV 与状态缓存（CacheConfig，21 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--block-size}}\par} & 指定 KV 缓存物理块大小 \\
-
-{\raggedright {\footnotesize\texttt{--gpu-memory-utilization}}\newline {\footnotesize\texttt{--device-memory-utilization}}\par} & 设置实例的 GPU 显存预算比例 \\
-
-{\raggedright {\footnotesize\texttt{--kv-cache-memory-bytes}}\par} & 显式设置每 GPU 的 KV 字节预算 \\
-
-{\raggedright {\footnotesize\texttt{--kv-cache-dtype}}\par} & 指定 KV 存储精度 \\
-
-{\raggedright {\footnotesize\texttt{--num-gpu-blocks-override}}\par} & 覆盖测算出的 GPU 块数 \\
-
-{\raggedright {\footnotesize\texttt{--enable-prefix-caching}}\newline {\footnotesize\texttt{--no-enable-prefix-caching}}\par} & 复用已计算的相同前缀 \\
-
-{\raggedright {\footnotesize\texttt{--prefix-caching-hash-algo}}\par} & 选择前缀哈希算法 \\
-
-{\raggedright {\footnotesize\texttt{--prefix-cache-retention-interval}}\par} & 调整混合层前缀检查点保留间隔 \\
-
-{\raggedright {\footnotesize\texttt{--kv-cache-dtype-skip-layers}}\par} & 指定豁免 KV 量化的层 \\
-
-{\raggedright {\footnotesize\texttt{--kv-sharing-fast-prefill}}\newline {\footnotesize\texttt{--no-kv-sharing-fast-prefill}}\par} & 为支持的 KV 共享模型启用快速 prefill 元数据 \\
-
-{\raggedright {\footnotesize\texttt{--swa-bounded-replay}}\newline {\footnotesize\texttt{--no-swa-bounded-replay}}\par} & 设置滑动窗口前缀的有界重放 \\
-
-{\raggedright {\footnotesize\texttt{--mamba-cache-dtype}}\par} & 指定 Mamba 缓存精度 \\
-
-{\raggedright {\footnotesize\texttt{--mamba-ssm-cache-dtype}}\par} & 单独指定 Mamba SSM 状态精度 \\
-
-{\raggedright {\footnotesize\texttt{--mamba-block-size}}\par} & 设置 Mamba 缓存块长度 \\
-
-{\raggedright {\footnotesize\texttt{--prefix-match-unit}}\par} & 设置前缀匹配 token 粒度 \\
-
-{\raggedright {\footnotesize\texttt{--mamba-cache-mode}}\par} & 设置 Mamba 状态缓存策略 \\
-
-{\raggedright {\footnotesize\texttt{--enable-mamba-shared-prefix-checkpoint}}\newline {\footnotesize\texttt{--no-enable-mamba-shared-prefix-checkpoint}}\par} & 在拆分点保留 Mamba 共享前缀检查点 \\
-
-{\raggedright {\footnotesize\texttt{--replayssm-buffer-len}}\par} & 设置 ReplaySSM 输入缓冲长度 \\
-
-{\raggedright {\footnotesize\texttt{--use-replayssm}}\newline {\footnotesize\texttt{--no-use-replayssm}}\par} & 启用 ReplaySSM 状态更新路径 \\
-
-{\raggedright {\footnotesize\texttt{--kv-offloading-size}}\par} & 指定 TP 组的 KV 卸载缓冲总量 \\
-
-{\raggedright {\footnotesize\texttt{--kv-offloading-backend}}\par} & 选择 KV 卸载后端 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{权重卸载（OffloadConfig，7 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--offload-backend}}\par} & 选择权重卸载机制 \\
-
-{\raggedright {\footnotesize\texttt{--cpu-offload-gb}}\par} & 指定每 GPU 可卸载到 CPU 的权重量 \\
-
-{\raggedright {\footnotesize\texttt{--cpu-offload-params}}\par} & 限定 CPU 卸载的权重参数 \\
-
-{\raggedright {\footnotesize\texttt{--offload-group-size}}\par} & 设置分组预取的层组大小 \\
-
-{\raggedright {\footnotesize\texttt{--offload-num-in-group}}\par} & 设置每组卸载层数 \\
-
-{\raggedright {\footnotesize\texttt{--offload-prefetch-step}}\par} & 设置卸载预取的提前步数 \\
-
-{\raggedright {\footnotesize\texttt{--offload-params}}\par} & 指定分组卸载的参数 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{多模态输入与编码（MultiModalConfig，24 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--language-model-only}}\newline {\footnotesize\texttt{--no-language-model-only}}\par} & 将各模态输入上限设为零，仅接受文本 \\
-
-{\raggedright {\footnotesize\texttt{--limit-mm-per-prompt}}\par} & 限制每请求的不同模态输入 \\
-
-{\raggedright {\footnotesize\texttt{--enable-mm-embeds}}\newline {\footnotesize\texttt{--no-enable-mm-embeds}}\par} & 允许输入预计算多模态 embedding \\
-
-{\raggedright {\footnotesize\texttt{--media-io-kwargs}}\par} & 设置媒体读取参数 \\
-
-{\raggedright {\footnotesize\texttt{--mm-processor-kwargs}}\par} & 设置多模态预处理参数 \\
-
-{\raggedright {\footnotesize\texttt{--mm-processor-cache-gb}}\par} & 设置单份多模态处理器缓存容量 \\
-
-{\raggedright {\footnotesize\texttt{--mm-processor-cache-type}}\par} & 选择多模态处理器缓存实现 \\
-
-{\raggedright {\footnotesize\texttt{--mm-hasher-algorithm}}\par} & 选择多模态缓存哈希算法 \\
-
-{\raggedright {\footnotesize\texttt{--mm-shm-cache-max-object-size-mb}}\par} & 限制单个共享内存缓存对象 \\
-
-{\raggedright {\footnotesize\texttt{--mm-encoder-only}}\newline {\footnotesize\texttt{--no-mm-encoder-only}}\par} & 仅运行多模态编码器 \\
-
-{\raggedright {\footnotesize\texttt{--mm-encoder-tp-mode}}\par} & 选择编码器张量并行模式 \\
-
-{\raggedright {\footnotesize\texttt{--mm-encoder-attn-backend}}\par} & 选择编码器注意力后端 \\
-
-{\raggedright {\footnotesize\texttt{--mm-encoder-attn-dtype}}\par} & 选择编码器注意力计算类型 \\
-
-{\raggedright {\footnotesize\texttt{--mm-encoder-fp8-scale-path}}\par} & 加载编码器 FP8 缩放参数 \\
-
-{\raggedright {\footnotesize\texttt{--mm-encoder-fp8-scale-save-path}}\par} & 指定编码器 FP8 缩放参数输出文件 \\
-
-{\raggedright {\footnotesize\texttt{--mm-encoder-fp8-scale-save-margin}}\par} & 设置导出缩放参数的余量 \\
-
-{\raggedright {\footnotesize\texttt{--interleave-mm-strings}}\newline {\footnotesize\texttt{--no-interleave-mm-strings}}\par} & 允许交错多模态字符串 \\
-
-{\raggedright {\footnotesize\texttt{--skip-mm-profiling}}\newline {\footnotesize\texttt{--no-skip-mm-profiling}}\par} & 跳过多模态内存 profiling \\
-
-{\raggedright {\footnotesize\texttt{--video-pruning-rate}}\par} & 设置视频 token 剪除比例 \\
-
-{\raggedright {\footnotesize\texttt{--video-pruning-method}}\par} & 选择视频 token 剪除算法 \\
-
-{\raggedright {\footnotesize\texttt{--mm-tensor-ipc}}\par} & 选择多模态张量 IPC 方式 \\
-
-{\raggedright {\footnotesize\texttt{--mm-processor-device}}\par} & 选择多模态预处理设备 \\
-
-{\raggedright {\footnotesize\texttt{--mm-ipc-gpu-memory-gb}}\par} & 预留多模态设备间 IPC 的 GPU 空间 \\
-
-{\raggedright {\footnotesize\texttt{--mm-device-do-normalize}}\newline {\footnotesize\texttt{--no-mm-device-do-normalize}}\par} & 设置 GPU 侧模态输入归一化 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{LoRA 适配器（LoRAConfig，13 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--enable-lora}}\newline {\footnotesize\texttt{--no-enable-lora}}\par} & 启用 LoRA 适配器 \\
-
-{\raggedright {\footnotesize\texttt{--max-loras}}\par} & 限制一批中的适配器数 \\
-
-{\raggedright {\footnotesize\texttt{--max-lora-rank}}\par} & 限制适配器最大秩 \\
-
-{\raggedright {\footnotesize\texttt{--lora-dtype}}\par} & 指定 LoRA 数据类型 \\
-
-{\raggedright {\footnotesize\texttt{--enable-tower-connector-lora}}\newline {\footnotesize\texttt{--no-enable-tower-connector-lora}}\par} & 启用视觉塔或连接器 LoRA \\
-
-{\raggedright {\footnotesize\texttt{--max-cpu-loras}}\par} & 限制可保存在 CPU 的适配器数 \\
-
-{\raggedright {\footnotesize\texttt{--fully-sharded-loras}}\newline {\footnotesize\texttt{--no-fully-sharded-loras}}\par} & 对 LoRA 计算采用完全分片 \\
-
-{\raggedright {\footnotesize\texttt{--lora-target-modules}}\par} & 限定 LoRA 注入模块 \\
-
-{\raggedright {\footnotesize\texttt{--default-mm-loras}}\par} & 设置模态默认适配器 \\
-
-{\raggedright {\footnotesize\texttt{--specialize-active-lora}}\newline {\footnotesize\texttt{--no-specialize-active-lora}}\par} & 针对在用适配器数特化执行 \\
-
-{\raggedright {\footnotesize\texttt{--enable-mixed-moe-lora-format}}\newline {\footnotesize\texttt{--no-enable-mixed-moe-lora-format}}\par} & 允许混合 MoE LoRA 布局 \\
-
-{\raggedright {\footnotesize\texttt{--enable-moe-shared-loras}}\newline {\footnotesize\texttt{--no-enable-moe-shared-loras}}\par} & 加载跨专家共享外侧 LoRA 因子的布局 \\
-
-{\raggedright {\footnotesize\texttt{--max-lora-cls-labels}}\par} & 限制 LoRA 分类标签数 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{日志（LoggingConfig，3 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--logging-config}}\par} & 配置日志行为 \\
-
-{\raggedright {\footnotesize\texttt{--log-level}}\par} & 设置日志级别 \\
-
-{\raggedright {\footnotesize\texttt{--log-config-file}}\par} & 指定日志配置文件 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{性能观测（ObservabilityConfig，13 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--show-hidden-metrics-for-version}}\par} & 显示特定版本隐藏的指标 \\
-
-{\raggedright {\footnotesize\texttt{--otlp-traces-endpoint}}\par} & 设置 OTLP 追踪接收地址 \\
-
-{\raggedright {\footnotesize\texttt{--collect-detailed-traces}}\par} & 采集细粒度执行追踪 \\
-
-{\raggedright {\footnotesize\texttt{--per-request-spec-decode-metrics}}\par} & 在响应中报告逐请求投机接受统计 \\
-
-{\raggedright {\footnotesize\texttt{--kv-cache-metrics}}\newline {\footnotesize\texttt{--no-kv-cache-metrics}}\par} & 采集 KV 块生命周期指标 \\
-
-{\raggedright {\footnotesize\texttt{--kv-cache-metrics-sample}}\par} & 设置 KV 生命周期指标采样率 \\
-
-{\raggedright {\footnotesize\texttt{--custom-histogram-buckets}}\par} & 设置直方图分桶边界 \\
-
-{\raggedright {\footnotesize\texttt{--cudagraph-metrics}}\newline {\footnotesize\texttt{--no-cudagraph-metrics}}\par} & 采集 CUDA Graph 运行指标 \\
-
-{\raggedright {\footnotesize\texttt{--enable-layerwise-nvtx-tracing}}\newline {\footnotesize\texttt{--no-enable-layerwise-nvtx-tracing}}\par} & 生成逐层 NVTX 标记 \\
-
-{\raggedright {\footnotesize\texttt{--enable-mfu-metrics}}\newline {\footnotesize\texttt{--no-enable-mfu-metrics}}\par} & 采集模型 FLOPs 利用率相关指标 \\
-
-{\raggedright {\footnotesize\texttt{--enable-logging-iteration-details}}\newline {\footnotesize\texttt{--no-enable-logging-iteration-details}}\par} & 记录迭代级明细 \\
-
-{\raggedright {\footnotesize\texttt{--jit-monitor-mode}}\par} & 选择即时编译监测策略 \\
-
-{\raggedright {\footnotesize\texttt{--jit-monitor-verbose}}\newline {\footnotesize\texttt{--no-jit-monitor-verbose}}\par} & 输出详细即时编译事件 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{调度与准入（SchedulerConfig，18 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--max-num-batched-tokens}}\par} & 限制一个批次的 token 预算 \\
-
-{\raggedright {\footnotesize\texttt{--max-num-scheduled-tokens}}\par} & 限制调度器一轮发出的 token 数 \\
-
-{\raggedright {\footnotesize\texttt{--max-num-seqs}}\par} & 限制单轮序列数并影响 runner 预分配 \\
-
-{\raggedright {\footnotesize\texttt{--max-num-active-seqs}}\par} & 单独限制 RUNNING 请求数 \\
-
-{\raggedright {\footnotesize\texttt{--max-num-queued-reqs}}\par} & 限制在途请求数并拒绝超额准入 \\
-
-{\raggedright {\footnotesize\texttt{--max-num-queued-tokens}}\par} & 限制 prefill 中的请求总 prompt token \\
-
-{\raggedright {\footnotesize\texttt{--long-prefill-token-threshold}}\par} & 限制长 prefill 的分块粒度 \\
-
-{\raggedright {\footnotesize\texttt{--long-prefill-token-threshold-adaptive}}\newline {\footnotesize\texttt{--no-long-prefill-token-threshold-adaptive}}\par} & 根据队列动态放宽长 prefill 阈值 \\
-
-{\raggedright {\footnotesize\texttt{--scheduling-policy}}\par} & 选择请求调度顺序 \\
-
-{\raggedright {\footnotesize\texttt{--enable-chunked-prefill}}\newline {\footnotesize\texttt{--no-enable-chunked-prefill}}\par} & 允许长 prefill 分块混排 \\
-
-{\raggedright {\footnotesize\texttt{--disable-chunked-mm-input}}\newline {\footnotesize\texttt{--no-disable-chunked-mm-input}}\par} & 禁止拆分单个多模态输入段 \\
-
-{\raggedright {\footnotesize\texttt{--scheduler-cls}}\par} & 替换调度器实现 \\
-
-{\raggedright {\footnotesize\texttt{--scheduler-reserve-full-isl}}\newline {\footnotesize\texttt{--no-scheduler-reserve-full-isl}}\par} & 准入时检查整段输入的 KV 空间 \\
-
-{\raggedright {\footnotesize\texttt{--watermark}}\par} & 准入时预留一部分空闲 KV 块 \\
-
-{\raggedright {\footnotesize\texttt{--prefill-schedule-interval}}\par} & 调整 DP 各 rank 准入 prefill 的步间隔 \\
-
-{\raggedright {\footnotesize\texttt{--disable-hybrid-kv-cache-manager}}\newline {\footnotesize\texttt{--no-disable-hybrid-kv-cache-manager}}\par} & 禁用混合模型按层类型分配 KV \\
-
-{\raggedright {\footnotesize\texttt{--async-scheduling}}\newline {\footnotesize\texttt{--no-async-scheduling}}\par} & 允许异步调度 \\
-
-{\raggedright {\footnotesize\texttt{--stream-interval}}\par} & 设置流式发送的 token 间隔 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{编译与图捕获（CompilationConfig，2 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--cudagraph-capture-sizes}}\par} & 指定 CUDA Graph 捕获的形状集合 \\
-
-{\raggedright {\footnotesize\texttt{--max-cudagraph-capture-size}}\par} & 限制 CUDA Graph 捕获的最大形状 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{计算内核（KernelConfig，5 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--ir-op-priority}}\par} & 调整 IR 运算实现的优先顺序 \\
-
-{\raggedright {\footnotesize\texttt{--enable-flashinfer-autotune}}\newline {\footnotesize\texttt{--no-enable-flashinfer-autotune}}\par} & 启用 FlashInfer 内核自调优 \\
-
-{\raggedright {\footnotesize\texttt{--moe-backend}}\par} & 选择 MoE 专家运算内核 \\
-
-{\raggedright {\footnotesize\texttt{--linear-backend}}\par} & 选择线性层内核 \\
-
-{\raggedright {\footnotesize\texttt{--sparse-indexer-topk-backend}}\par} & 选择稀疏注意力索引器 top-k 内核 \\
-
-\end{longtable}\endgroup
-
-\subsubsection{综合配置与子配置入口（VllmConfig，22 项）}
-
-\begingroup\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.08}
-
-\begin{longtable}{@{}p{.585\linewidth}p{.39\linewidth}@{}}
-
-\toprule 参数、别名及反向开关 & 用途 \\ \midrule\endfirsthead
-
-\toprule 参数、别名及反向开关（续） & 用途 \\ \midrule\endhead
-
-\bottomrule\endfoot
-
-{\raggedright {\footnotesize\texttt{--speculative-config}}\newline {\footnotesize\texttt{-sc}}\par} & 传入投机解码配置对象 \\
-
-{\raggedright {\footnotesize\texttt{--spec-method}}\par} & 指定投机方法 \\
-
-{\raggedright {\footnotesize\texttt{--spec-model}}\par} & 指定草稿模型或附加权重 \\
-
-{\raggedright {\footnotesize\texttt{--spec-tokens}}\par} & 指定一轮投机草稿长度 \\
-
-{\raggedright {\footnotesize\texttt{--watermark-config}}\par} & 配置生成文本水印 \\
-
-{\raggedright {\footnotesize\texttt{--diffusion-config}}\newline {\footnotesize\texttt{-dc}}\par} & 配置扩散模型推理 \\
-
-{\raggedright {\footnotesize\texttt{--kv-transfer-config}}\par} & 配置 prefill/decode 等节点间 KV 传输 \\
-
-{\raggedright {\footnotesize\texttt{--kv-events-config}}\par} & 配置 KV 缓存事件发布 \\
-
-{\raggedright {\footnotesize\texttt{--ec-transfer-config}}\par} & 配置多模态编码缓存跨实例传输 \\
-
-{\raggedright {\footnotesize\texttt{--ec-manager-config}}\par} & 配置编码缓存管理器 \\
-
-{\raggedright {\footnotesize\texttt{--compilation-config}}\newline {\footnotesize\texttt{-cc}}\par} & 配置编译和 CUDA Graph \\
-
-{\raggedright {\footnotesize\texttt{--attention-config}}\newline {\footnotesize\texttt{-ac}}\par} & 配置注意力实现细节 \\
-
-{\raggedright {\footnotesize\texttt{--engram-config}}\par} & 配置 Engram 模块 \\
-
-{\raggedright {\footnotesize\texttt{--reasoning-config}}\par} & 配置推理输出行为 \\
-
-{\raggedright {\footnotesize\texttt{--kernel-config}}\par} & 配置内核后端选择 \\
-
-{\raggedright {\footnotesize\texttt{--additional-config}}\par} & 传入扩展或平台专用配置 \\
-
-{\raggedright {\footnotesize\texttt{--structured-outputs-config}}\par} & 配置结构化输出 \\
-
-{\raggedright {\footnotesize\texttt{--aux-output-config}}\par} & 配置附加调试输出 \\
-
-{\raggedright {\footnotesize\texttt{--profiler-config}}\par} & 配置性能分析器 \\
-
-{\raggedright {\footnotesize\texttt{--optimization-level}}\par} & 选择编译优化等级 \\
-
-{\raggedright {\footnotesize\texttt{--performance-mode}}\par} & 选择交互延迟或吞吐等运行倾向 \\
-
-{\raggedright {\footnotesize\texttt{--weight-transfer-config}}\par} & 配置权重传输机制 \\
-
-\end{longtable}\endgroup
-
-
-\section{数值结果与验证依据}\label{sec:cases}
-\subsection{八卡 H800 的瓶颈随前缀复用而改变}
-固定八张 H800 SXM 和 Qwen3-8B，考察每条输入 $2{,}048$、交付 $512$ 个 token 的定长负载。每批 $64$ 条请求，权重与 KV 按给定 FP8 实现计费，预填充交付首 token，目标模型精确验证草稿。FP8 是本算例预先选定的数值基准。在同一基准内改变前缀复用长度，属于第一层优化；从另一个精度的模型迁移到该实现，则需通过第二层的质量检验。计算使用理论峰值，解码按每轮一次权重读取和一次历史 KV 扫描计费。参数、末轮处理和复算过程见附录~\ref{app:h800calc}。
+在本次 2,048 入、512 出的 H800 负载下，TP1、$c=128$ 时每请求实际命中 1,536 个位置，相对冷缓存输出吞吐为 1.74 倍，TTFT 降幅为 72\%。前者是系统交付量的比较，后者反映首个输出提前到达。解释增益时，将实测 $\bar H_{\rm hit}$ 代入式~\eqref{eq:mech-prefill}，同时检查后续解码请求是否因预填充负担减轻而缩短等待。
+
+\textbf{缓存保留时间。}\nolinkurl{--gpu-memory-utilization} 给出单实例可用于模型执行的显存比例；引擎据此估算 KV 大小。\nolinkurl{--kv-cache-memory-bytes} 可直接指定每张卡的 KV 字节预算，设置后以显式字节数为准。本次运行的显存比例为 0.85。为分辨工作集大小与请求次序的影响，可设置两个可容纳的 KV 字节预算，各自运行“预热 A、立即复读 A”及“预热 A、访问另一组 B、再复读 A”。固定 B 的长度与请求数，观察复读 A 时的每请求命中长度与 TTFT，结合 KV 使用率 \nolinkurl{vllm:kv_cache_usage_perc} 的峰值和抢占计数 \nolinkurl{vllm:num_preemptions} 的波内增量判断容量压力。若紧邻复读能命中、插入 B 后命中消失，且扩大 KV 后恢复，驻留容量解释了该部分损失。原始 TP1 的全前缀复测已经观察到对复用间隔的敏感性。选取显存预算时，以代表性访问次序下的达标吞吐与可持续并发为依据。
+
+\subsection{张量并行、数据并行与预填充解码分离}
+\textbf{张量并行与副本数。}\nolinkurl{--tensor-parallel-size} 决定单个副本跨多少张卡划分张量，\nolinkurl{--data-parallel-size} 决定数据并行规模。模型可在一张卡上驻留时，增加张量并行度既能缩短单条请求的执行，也会引入集合通信并减少同预算下的副本数。对照宜分两步。第一步固定单实例并发，记录实例吞吐 $X_{\rm inst}$、每卡产出 $X_{\rm inst}/K_T$ 和 TPOT。实测冷缓存 $c=128$ 时，TP1、TP2、TP4 的每卡产出依次约为 4,657、3,429、2,427 token/s，TPOT 则依次为 22.6、14.7、10.1 ms。第二步固定总卡数和全服务到达流量，在可用的整机布局上均衡路由，并保留真实前缀局部性，再比较达标请求/s。第一步可用于筛选对时延或单位卡产出更有利的布局，第二步将副本间负载不均和缓存命中变化纳入整机结果。
+
+\textbf{跨池交接。}\nolinkurl{--kv-transfer-config} 设置两池之间的 KV 连接器与角色。当共置部署中长提示词集中到达、解码间隔同步变长时，比较同一总卡数的共置和分池配置。在各池记录请求量、排队与占用，在交接端记录每请求实际传输字节和单向有效带宽，在客户端同时记录首 token 与第二 token 的到达时间。以式~\eqref{eq:mech-pd} 定位最紧约束。若交接链路先饱和，先比较 D 端本地命中、路由与每请求传输量；若两池负载失衡，再改变卡数配比。最终在相同的 TTFT、TPOT 及质量门槛下比较达标容量\cite{p18}。
+
+\subsection{投机验证：每轮多提交能否补偿新增工作}
+\nolinkurl{--speculative-config} 指定草稿方法与验证深度。适合首先考察的工作点是解码占时较长、每轮实际交付少且重复读取权重或历史 KV 的请求。对照固定目标模型、输出规则、前缀设置、客户端负载及采样质量，将普通解码与若干草稿深度配对。对每个解码轮 $j$ 记录实际参与序列数 $B_j$、最终交付量 $A_j$ 与包含起草、验证及回滚的轮时 $t_j$。在互不重叠的解码轮时间线上，
+\begin{equation}
+ \widehat m=\frac{\sum_j A_j}{\sum_j B_j},\qquad
+ X_{\rm dec}=\frac{\sum_j A_j}{\sum_j t_j}.
+ \label{eq:vllm-obs}
+\end{equation}
+$\widehat m$ 表示每个参与序列每轮平均交付几个 token。$X_{\rm dec}$ 用于判断额外提交能否抵偿新增轮时，服务吞吐仍采用完整回放的墙钟时间。相同 $B$ 下，投机轮时与普通轮时之比低于实际提交数之比时，解码阶段才有净收益。普通解码取 $m=1$。选择草稿深度时，按实测 $\widehat m$ 与轮时比筛选候选，并以整段同负载回放的达标吞吐确定取值\cite{v34spec}。
+
+\section{H800 服务实测与理论预算}\label{sec:cases}
+\subsection{实验边界与实例基线}\label{sec:obs}
+2026 年 12 月 2 日，在八卡 H800 SXM 80 GB 节点上运行 Qwen3-8B，权重与 KV 均为 FP8，服务版本为 vLLM 0.34.0。每条请求输入 $2{,}048$、输出 $512$ 个 token，贪心生成并忽略提前结束标记。分别以 1、2、4 张卡组成三个张量并行实例，记并行宽度为 $k$。三实例共占七张卡，第八张卡由其他租户使用。客户端维持 $c$ 条在途请求，每波第一条用于预热；八组冷缓存配置的两波吞吐差异均在 $1.9\%$ 以内。实例的输出速率记为 $X_{\rm inst}$，附录~\ref{app:measure} 列出各波次的实验条件与完整对照。\cite{h800run}
+
+对同一 $k$ 和 $c$，$X_{\rm inst}$ 是已测服务的基线。若在八卡上部署 $8/k$ 个同构副本，并假设每个副本获得本次测得的流量与资源，则八卡容量折算为
+\begin{equation}
+ \widehat X_8=\frac{8}{k}\,X_{\rm inst},\qquad
+ C_{\rm client}=\frac{8}{k}\,c .
+ \label{eq:exp-replicas}
+\end{equation}
+其中 $C_{\rm client}$ 是折算部署所需的总在途请求数。比较服务布局时，单实例延迟、每卡吞吐和固定总到达率下的集群容量回答三个不同问题。
 
 \begin{center}
 \small
-\begin{tabular}{@{}lrr@{}}
+\captionof{table}{冷缓存、每实例 $c=128$ 时的并行宽度对照。前三项性能量取自同一实例，单卡吞吐按实例卡数分摊。}\label{tab:tp-normal}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-每条请求实际复用的前缀长度 & $0$ & $1{,}536$ \\
-\midrule
-计算需求（GFLOP/交付 token） & 74.79 & 31.76 \\
-算力分项（万输出 token/s） & 21.17 & 49.85 \\
-解码权重与历史 KV 读取分项（万输出 token/s） & 35.97 & 35.97 \\
-两项取小（万输出 token/s） & \textbf{21.17} & \textbf{35.97} \\
-主导约束 & 计算 & 解码读取 \\
-\bottomrule
+布局 & 实例吞吐（tok/s） & TTFT 中位数（ms） & TPOT（ms） & 单卡吞吐（tok/s）\\\midrule
+TP1 & 4,657 & 2,255 & 22.6 & 4,657.0\\
+TP2 & 6,857 & 1,850 & 14.7 & 3,428.5\\
+TP4 & 9,709 & 1,457 & 10.1 & 2,427.3\\\bottomrule
 \end{tabular}
 \end{center}
+将 TP1 扩至 TP4，实例产出由 4,657 提高到 9,709 输出 token/s，TPOT 从 22.6 降到 10.1 ms。每卡产出随之下降 47.9\%。因此，在此负载上，较宽 TP 有利于较短的生成间隔，独立副本有利于单位 GPU 的输出量。固定整机总在途数，还可从已有数据中配出一组可比的折算值。四个 TP2 副本各取 $c=128$，两个 TP4 副本各取 $c=256$，总在途数同为 512；对应 $27{,}428$ 和 $21{,}668$ 输出 token/s，前者高约 $26.6\%$。这组规划值直接沿用单实例数据，同一节点上多副本并发的实际容量可由整机回放检验。
 
-在无复用场景，每个输出仅预填充一项便分摊 $57.99$ GFLOP，已超过 $30$ 万输出 token/s 所允许的 $52.77$ GFLOP。实际复用 $1{,}536$ 个位置后，该项降至 $14.95$ GFLOP。此时每个输出仍需分摊 $74.50$ MB 的解码读取，留给预填充读写、KV 写入、激活及草稿器的总额度为 $14.83$ MB。若实测从这些路径增加的流量超出余额，优先检查 KV 读取复用、组批和投机提交效率。若链路先饱和，则须转而核对各物理链路的实际字节数。
+\subsection{并发提高后的吞吐增量与时延代价}
+在同一 TP4 实例内，卡数、模型和缓存状态相同，只改变客户端在途请求数。当 $c$ 从 128 增至 256，实例吞吐由 $9{,}709$ 升至 $10{,}834$ 输出 token/s，增幅为 $11.6\%$；TPOT 由 $10.1$ 升至 $20.1$ ms，增幅为 $99.0\%$。从 $c=64$ 增至 128，每增加 1 ms 的 TPOT，实例多交付约 452 输出 token/s；从 128 增至 256，相同增量只换得约 113 输出 token/s。若服务目标以该统计量约束且阈值介于 10.1 和 20.1 ms，应优先在 $c=128$ 附近加密取点；若目标按请求分位数设定，则由逐请求记录计算式~\eqref{eq:goodput}。
+
+同一对照中，TTFT 中位数从 1,457 ms 降至 477 ms，首 token 和后续 token 的变化方向相反。对该区间的调度判断需同时看预填充入批、解码轮时和排队，单看总吞吐会漏掉后续生成的时延代价。图~\ref{fig:emp-work} 给出了 TP4 的全部四个冷缓存工作点。
+
+\begin{center}\setlength{\unitlength}{1pt}\begin{picture}(368,153)
+\small
+\put(12.00,145.00){\makebox(0,0)[l]{实例输出吞吐（千 token/s）}}
+\Line(44.00,30.00)(347.60,30.00)
+\Line(44.00,30.00)(44.00,135.60)
+\Line(44.00,30.00)(44.00,27.00)
+\put(44.00,20.00){\makebox(0,0)[c]{0}}
+\Line(110.00,30.00)(110.00,27.00)
+\put(110.00,20.00){\makebox(0,0)[c]{5}}
+\Line(176.00,30.00)(176.00,27.00)
+\put(176.00,20.00){\makebox(0,0)[c]{10}}
+\Line(242.00,30.00)(242.00,27.00)
+\put(242.00,20.00){\makebox(0,0)[c]{15}}
+\Line(308.00,30.00)(308.00,27.00)
+\put(308.00,20.00){\makebox(0,0)[c]{20}}
+\Line(41.00,30.00)(44.00,30.00)
+\put(38.00,30.00){\makebox(0,0)[r]{0}}
+\Line(41.00,56.40)(44.00,56.40)
+\put(38.00,56.40){\makebox(0,0)[r]{3}}
+\Line(41.00,82.80)(44.00,82.80)
+\put(38.00,82.80){\makebox(0,0)[r]{6}}
+\Line(41.00,109.20)(44.00,109.20)
+\put(38.00,109.20){\makebox(0,0)[r]{9}}
+\Line(41.00,135.60)(44.00,135.60)
+\put(38.00,135.60){\makebox(0,0)[r]{12}}
+\put(196.00,4.00){\makebox(0,0)[c]{TPOT（ms）}}
+\Line(92.84,64.32)(131.12,101.51)
+\Line(131.12,101.51)(177.32,115.44)
+\Line(177.32,115.44)(309.32,125.34)
+\put(92.84,64.32){\circle*{3.7}}
+\put(98.84,57.32){\makebox(0,0)[l]{$c=16$}}
+\put(131.12,101.51){\circle*{3.7}}
+\put(126.12,107.51){\makebox(0,0)[r]{$c=64$}}
+\put(177.32,115.44){\circle*{3.7}}
+\put(179.32,123.44){\makebox(0,0)[b]{$c=128$}}
+\put(309.32,125.34){\circle*{3.7}}
+\put(309.32,133.34){\makebox(0,0)[b]{$c=256$}}
+\end{picture}\captionof{figure}{TP4 冷缓存实测的吞吐与 TPOT。点旁的 $c$ 为每实例的客户端在途请求数，连线表示相邻的受测配置。}\label{fig:emp-work}\end{center}
+
+\subsection{前缀复用的收益取决于驻留}
+保持每实例 $c=128$，让请求共享长 $1{,}536$ 的前缀，三种 TP 布局的计数器都记录到每请求命中 $1{,}536$ 个位置。相对各自冷缓存波，TP1、TP2、TP4 的吞吐分别为原来的 $1.74$、$1.69$、$1.65$ 倍，TTFT 分别下降 $72\%$、$61\%$、$64\%$。TP1 热缓存按八卡同构副本折算约为 $6.47$ 万输出 token/s，冷缓存折算为 $8\times4{,}657=37{,}256$ 输出 token/s。工程目标若为八卡 $30$ 万，冷、热两端的目标与折算值之比分别约为 $8.05$ 和 $4.64$。
+
+同一份提示词再次到达时，收益还取决于中间流量。TP1 的全提示重复波在插入另一批请求后出现零命中，紧邻重复时恢复命中。重复输入与同一批请求共享固定前缀，对驻留空间的要求不同。因此，选择缓存容量与路由策略时，应同时给出提示词重用间隔、命中 token/请求和 TTFT。提高缓存预算能否带来收益，可由固定重用间隔下的成对实验检验。
+
+\subsection{显存流量及其与目标的距离}\label{sec:exp-band}
+八卡达到 $300{,}000$ 输出 token/s 时，每交付一个输出允许全部 GPU 合计读写 $89.33$ MB。实测带宽表以每卡带宽除以所属实例的输出速率得到 $d_{g|{\rm inst}}$。令 $b_g$ 为该卡同窗的平均带宽，则实例总流量强度为
+\begin{equation}
+ d_{\rm inst}=\frac{\sum_{g=1}^{k}b_g}{X_{\rm inst}}
+             =\sum_{g=1}^{k}d_{g|{\rm inst}}
+             =k\,\bar d_{g|{\rm inst}} .
+ \label{eq:exp-byte}
+\end{equation}
+在式~\eqref{eq:exp-replicas} 的同构副本假设下，副本数会在总流量与总吞吐的比值中约去。用记录中的每卡数值代表 TP 组均值，TP1 冷、热两波分别得到 $610$、$280$ MB/输出，TP4 冷、热两波分别得到 $744$、$316$ MB/输出。按同一分母与 $89.33$ MB 比较，四组为预算的 $6.83$、$3.13$、$8.33$ 和 $3.54$ 倍。TP1 冷缓存采样达到 $2.86$ TB/s，约为单卡标称带宽的 $85\%$。共享前缀后，单位输出流量大幅下降，TP1 和 TP4 在当前实现下仍均高于目标预算。
+
+上述实测使用普通逐 token 解码，每条参与生成的序列在一次解码迭代中提交一个后续 token。附录~\ref{app:h800calc} 另计算批量固定为 64、验证后理想提交至多四个 token 的工作点。该工作点的计算分项在无复用时为 $21.17$ 万输出 token/s；复用 $1{,}536$ 个位置时，算力分项为 $49.85$ 万，解码读取分项为 $35.97$ 万。将计算公式中的草稿项置零，用实测的普通解码规则和相同代表性历史长度重算，两个场景分别需要约 $74.45$ 和 $31.41$ GFLOP/输出。前缀复用使热端的主要乘加需求低于 $52.77$ GFLOP/输出的示例预算，HBM 读写则有直接测量可供下一轮优化对照。
+
+投机解码的两次启动均在实例加载阶段被外部信号中止。现有 H800 生成数据对应普通解码。投机方案的收益取决于实测的每轮提交数、验证耗时和每个交付 token 的 HBM 流量。
+
 
 \subsection{历史算例与公开评测}
 \paragraph{H800 与 H20 的历史口径}
@@ -1832,40 +778,27 @@ $p$ 为命中率，后两项为查找后的服务时间。确定性任务要求�
 公开计时数据与 CPU 侧独立回放可配对 $1{,}027$ 个算例，得到 $E_{\rm shape}=7.95\%$、$E_{\rm time}=3.24\%$。逐形状相对误差中位数为 $5.67\%$，第 90 百分位为 $16.47\%$，最大值为 $53.94\%$。GEMM、MoE、注意力、向量与逐元素算子的形状等权误差依次为 $6.34\%$、$6.50\%$、$5.94\%$、$12.30\%$。将误差传递到服务层，还需要各形状在业务轨迹中的频数，以及通信重叠、主机调度和排队时间。Uni3Sim 固定版本及回放说明\cite{p46}。
 
 \paragraph{整机与服务验证}
-原材料的两请求仿真在 $18.064$ ms 内完成，折合 $110.72$ 请求/s；平均 TTFT 为 $4.542$ ms，平均 TPOT 为 $4.508$ ms。该轨迹没有计入调度器 CPU 用时。内部平台另报告 $18$ 个配置点的平均误差为 $3.7\%$，其中 H800 为 $2.7\%$、H20 为 $7.0\%$。验证预测误差与配置排序，需要在同一指标上取得逐点预测、真机测量与独立验证集。
+历史报告中的两请求仿真在 $18.064$ ms 内完成，折合 $110.72$ 请求/s；平均 TTFT 为 $4.542$ ms，平均 TPOT 为 $4.508$ ms。该轨迹没有计入调度器 CPU 用时。内部平台另报告 $18$ 个配置点的平均误差为 $3.7\%$，其中 H800 为 $2.7\%$、H20 为 $7.0\%$。验证预测误差与配置排序，需要在同一指标上取得逐点预测、真机测量与独立验证集。
 
 公开结果也随测试边界变化。InferSim 的 H20/Qwen3-8B-FP8 解码结果为预测 $2{,}581$、参考实测 $2{,}682$ token/s/GPU；原材料 H800 的另一工作点为预测 $2{,}530$、参考值 $6{,}252$。AIConfigurator 在 H100 SXM 共置服务上报告 TPOT 的平均绝对百分比误差为 $7.8\%$；三组 TTFT 的相同误差为 $16.9\%$ 至 $22.1\%$，统计剔除了 TTFT 超过 $1$ s 的样本。Vidur 在论文所测负载中报告延迟误差低于 $9\%$。工程验证应保留超时与被拒请求，在目标到达率下成对记录预测与实测的输出吞吐、TTFT、TPOT 和联合达标率。InferSim 评测\cite{p47}；AIConfigurator，§5.1\cite{p48}；Vidur，MLSys 2024\cite{p49}。
 
 LLM-Viewer 用解析模型估计算子在各形状下的算力与带宽约束。ProtoBridge 在 H200 NVLink4 和 C500 MetaXLink 上分别报告 17.8\% 和 10.3\% 的通信时延平均误差。串行区段的整机误差与各段占时有关，并行区段则取决于实际关键路径。LLMServingSim 2.0 的 0.95\% 涵盖论文所测配置的性能、显存与功耗等指标，rLLM 将实际服务栈引入硬件评估。比较这些方法时，可在同一留出负载上分别评价请求吞吐、TTFT 与 TPOT。\cite{llmviewer,protobridge,llmserv,rllm}
 
-\subsection{由理论上限估计剩余优化空间}
-记 $X_0>0$ 为在相同卡数、模型质量、到达轨迹和输出计数方式下取得的实测基线，$U_1$ 为候选配置集合可证明的吞吐上界。则
-\begin{equation}
- S_{\max}=\frac{X_{\max}}{X_0}\le\frac{U_1}{X_0},
- \qquad
- \Delta X_{\max}=X_{\max}-X_0\le U_1-X_0.
- \label{eq:case-speedup}
-\end{equation}
-用表中的模型分项替代 $U_1$，所得为相应工作点、计算路径和缓存假设下的条件估计。八卡同负载的实测值保留为 $X_0$。在同一轮回放中记录成功交付量、实际复用长度、每轮最终提交数、逐卡 HBM 总读写和方向链路流量，即可分辨理论预算与服务记录的差额来自哪项资源。
+\clearpage
+\section{结论}\label{sec:conclusion}
+固定模型、质量和硬件后，推理服务的吞吐上限可以从交付一个输出所需的运算、显存读写和定向通信量计算。共享资源上的工作先加总，独立资源各自给出上限，最小值约束整机吞吐。模型或精度发生变化时，以同一任务质量门槛筛选候选，再将改变后的矩阵、状态和通信量代回总式。
 
+H800 数据给出了两项直接的部署判断。首先，增加并行宽度可缩短生成间隔，但每卡产出随工作点变化。在同一实例并发 128 下，TP4 的 TPOT 为 10.1 ms，TP1 为 22.6 ms；按卡数分摊，TP1 每卡交付 4,657 输出 token/s，TP4 为 2,427。选择布局，应先固定整机到达流量和时延门槛，再比较达标请求/s。其次，实际驻留的共享前缀同时改善首 token 时延和总吞吐。对每条命中 1,536 个位置的请求，三种并行布局均取得 1.65 至 1.74 倍的吞吐收益；重用间隔增大后，命中可能消失。
+
+以每秒 30 万个输出为目标，八卡 H800 的单位预算为 52.77 GFLOP 和 89.33 MB。普通解码热缓存场景中，TP1 与 TP4 的总显存读写分别约为预算的 3.13 倍与 3.54 倍。基于这组测量，下一轮实验可比较两种降低显存流量的办法，即减少同批重复的 KV 读取，以及用一次目标模型验证提交多个输出。按相同请求、相同前缀驻留和相同卡数测量每输出字节与联合达标吞吐，可据此确定在时延目标下可承载的最高到达率。
 
 \clearpage
-\section{结论与容量验证}\label{sec:conclusion}
-固定硬件预算后，一套推理服务能交付的输出吞吐，受计算、显存读写、通信与在途并发的共同约束。式~\eqref{eq:master} 将各项消耗折算到一个最终输出 token；式~\eqref{eq:target} 将目标吞吐换算为资源预算。若基线在目标 $x$ 下首先耗尽的是资源 $r$，则候选部署须降低其单位消耗、提高该资源在这组负载上的可用能力，或使工作转移到有余量的资源上。改变一项配置后，各资源应在同一部署下重新核算。
 
-\textbf{固定模型的结论。} 在八卡 H800 的指定 FP8 工作点上，每条请求输入 2,048、输出 512 个 token，批量固定为 64。无前缀复用时，计算分项给出 21.17 万输出 token/s。每条实际复用 1,536 个输入位置，计算分项增至 49.85 万，解码权重与历史 KV 读取将两项共同上限收紧至 35.97 万。以 30 万输出 token/s 为示例目标，分别测量实际跳过的输入位置、每轮有效提交数和逐卡总读写，就能检验上述瓶颈判断。生产流量的长度与复用率分布通过同一公式重新计量。
-
-\textbf{允许改变模型的结论。} 权重与 KV 量化、剪枝或替代模型可能同时改变工作量、访存字节、并行通信和输出质量。对通过业务质量门槛的候选先重建各层矩阵、活动参数和状态大小，然后在相同硬件和请求集上观察达标请求率。固定模型的结果为评价起点；扩大候选集合所增加的容量，取决于质量评估和同条件回放的结果。
-
-\textbf{从上限到上线容量。} 首先，以同一模型版本、采样规则和到达轨迹测得 $X_0$，分别记录冷缓存和稳态热缓存。其次，回放低、中、高复用负载，将计算量、HBM 字节和定向通信量与预算相比；PD 分离还需核对 P 端省去的计算与 D 端仍须接收的 KV。最后，在相同总卡数下逐级提高到达率，记录各请求的成功、时延与任务质量，按式~\eqref{eq:slo} 求得 $\lambda_{\rm SLO}$。由此可同时报告三项结果：指定工作点的理论上限、相对当前基线的优化空间，以及满足时延和质量要求的可持续请求率。
-
-
-\clearpage
 \appendix
 \ctexset{section={name={附录 ,},number=\Alph{section},aftername=\quad}}
 \renewcommand{\thesubsection}{\Alph{section}.\arabic{subsection}}
 \renewcommand{\theequation}{\Alph{section}.\arabic{equation}}
-\section{八卡 H800 吞吐上限的逐项计算}\label{app:h800calc}
+\section{八卡 H800 的吞吐演算与实测明细}\label{app:h800calc}
 \subsection{模型参数、计算精度与计数单位}
 Qwen3-8B 为稠密因果解码器。下文以一次乘加等于 $2$ FLOP 计数；GB、TB、GFLOP、PFLOP 分别采用十进制。设备取八张 H800 SXM 80 GB，设权重、计算与 KV 均按既定 FP8 方案执行，所有卡均匀分片。稠密计算使用产品规格中带结构化稀疏数值的一半。全机峰值预算为
 \begin{equation}
@@ -1873,7 +806,7 @@ Qwen3-8B 为稠密因果解码器。下文以一次乘加等于 $2$ FLOP 计数�
  C_B=8\times3.35=26.8~\mathrm{TB/s}.
  \label{eq:h8-peaks}
 \end{equation}
-实际算子经由不同精度的硬件执行时，可按各类累加精度和形状分别替换算力分项。NVIDIA H800 产品手册，SXM 产品规格及稀疏算力脚注\cite{p22}。
+上述峰值取自 H800 SXM 产品规格。混合精度执行时，应按各类算子的输入精度、累加方式和内核形状计量\cite{p22}。
 
 \begin{center}
 \small
@@ -1888,7 +821,7 @@ $\ell,\ W_{\rm rd}$ & 代表性解码上下文、全模型每轮权重读取 & $
 \bottomrule
 \end{tabular}
 \end{center}
-模型形状取自 Qwen3-8B 配置，版本 e8bbd82\cite{p20}。$W_{\rm rd}$ 和 $\ell$ 是执行假设；$W_{\rm rd}$ 表示一轮的读取字节，后文 $P_{\rm blk}$ 表示参加层内线性变换的元素数，二者的量纲不同。
+模型维度取自 Qwen3-8B 的 e8bbd82 版本配置\cite{p20}。算例取代表性历史长度 $\ell=2{,}304$，每轮从 HBM 读取的权重为 $W_{\rm rd}=8.2$ GB。计算量按各层实际参与矩阵乘的元素数 $P_{\rm blk}$ 单独推导。
 
 \subsection{预填充和解码的有效工作量}
 逐层累加 Q/K/V 投影、注意力输出和门控前馈网络的三个投影矩阵，得到
@@ -1908,7 +841,7 @@ $\ell,\ W_{\rm rd}$ & 代表性解码上下文、全模型每轮权重读取 & $
  f_D(\ell)&=2P_{\rm blk}+4Lh_qd_h\ell+2dV
       =16.4951~\mathrm{GFLOP}.\label{eq:h8-dec}
 \end{align}
-这里按稠密矩阵乘与因果注意力中的主要乘加计数；输入嵌入按查表处理。归一化、采样、尺度转换、块填充与跨卡同步会增加时间。业务回放时可逐轮采用真实上下文长度并按执行内核细分。
+该计算包含稠密矩阵乘与因果注意力的乘加，输入嵌入按查表处理。回放记录每轮上下文长度，并分别计量归一化、采样、尺度转换、块填充与跨卡同步。
 
 \subsection{投机验证、末轮截断与显存读取}
 预填充给出首 token，其后 $511$ 个位置由解码产生。设每轮最多给出 $3$ 个草稿位置，验证全部通过且可提交一个额外目标 token。于是，前 $127$ 轮各交付 $4$ 个，末轮交付 $3$ 个，实际草稿位置共 $127\times3+2=383$ 个。设每个草稿位置的算量为 $f_D/36$，按交付输出分摊得到
@@ -2125,7 +1058,7 @@ $\ell,\ W_{\rm rd}$ & 代表性解码上下文、全模型每轮权重读取 & $
  m_{\min}=\frac{511}{153}\simeq3.34~\text{后续 token/轮}.
  \label{eq:h8-rounds}
 \end{equation}
-这是单独由两项读取给出的必要门槛。非零预填充流量和额外读写将进一步收紧轮数预算。前述 $128$ 轮假设在这一条件下留有 $25$ 轮的差额；真实服务应以各轮实际提交数和读写字节复核。
+这两项读取最多允许 153 轮，与前述 128 轮相差 25 轮的读取量。预填充及其余读写共用这部分余额。回放时以实际轮数和各卡总字节代入。
 
 \subsection{按容量取最大批量的历史算例}
 原报告的另一计算点依照 $85\%$ 可用显存选择批量，假定各序列独占中段长度为 $2{,}304$ 的 KV，卡间均匀分摊并忽略工作区、草稿器、页块碎片和元数据。全机可供 KV 使用的字节为 $(8\times0.85\times80-8.2)\times10^9$。中段等长工作点的驻留数为
@@ -2143,9 +1076,104 @@ $\ell,\ W_{\rm rd}$ & 代表性解码上下文、全模型每轮权重读取 & $
 \end{equation}
 同时达到序列末端时，实际历史长度高于中段值，允许的驻留数会相应减少。该式支持比较批量增长对权重摊销的影响；整机持续吞吐还取决于新请求的预填充、其余流量和业务时延目标。
 
+\subsection{H800 实验的原始工作点与资源折算}\label{app:measure}
+2026 年 12 月 2 日，在八卡 H800 SXM 80 GB 节点上，以 vLLM 0.34.0 运行 Qwen3-8B，权重与 KV 均为 FP8。每条请求输入 2,048、输出 512 个 token，温度为零，忽略 EOS。显存利用率配置为 0.85，最大模型长度为 8,192。TP1、TP2、TP4 三个实例分别使用 1、2、4 张卡，第八张卡由其他租户使用。全部观测按实例记录。数据见实验记录\cite{h800run}。
+
+\subsubsection{冷缓存工作点}
+$c$ 表示压测客户端为一个实例维持的在途请求数。压测采用滑动窗口，每波先运行一条预热请求并舍弃其结果，冷缓存波使用分别加盐的提示词集。每种配置以 A、B 两波复测，八组冷缓存配置的双波吞吐差异均在 1.9\% 以内。设 $k$ 为 TP 宽度，$X_k$ 为单实例输出吞吐；按八卡部署 $8/k$ 个等效副本、各副本保持该工作点时，折算吞吐为
+\begin{equation}
+ X_{8,\mathrm{proj}}=\frac{8}{k}X_k .\label{eq:h800-wave-projection}
+\end{equation}
+相同 $c$ 下，折算配置的整机在途数为 $(8/k)c$。若比较固定全局负载下的部署方式，应以相同到达轨迹向各副本分发请求，重新测定吞吐与尾时延。
+
+\begin{center}\begin{minipage}{\linewidth}\centering
+\captionof{table}{冷缓存八组工作点。吞吐单位为输出 token/s；TTFT 为中位数。}\label{tab:h800-wave-cold}
+\small
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$k$ & $c$ & 实例实测 & 八卡线性折算 & TTFT（ms） & TPOT（ms）\\
+\midrule
+1 & 16 & 2,218 & 17,744 & 284 & 6.7\\
+1 & 128 & 4,657 & 37,256 & 2,255 & 22.6\\
+2 & 16 & 3,033 & 12,132 & 180 & 4.9\\
+2 & 128 & 6,857 & 27,428 & 1,850 & 14.7\\
+4 & 16 & 3,900 & 7,800 & 227 & 3.7\\
+4 & 64 & 8,126 & 16,252 & 546 & 6.6\\
+4 & 128 & 9,709 & 19,418 & 1,457 & 10.1\\
+4 & 256 & 10,834 & 21,668 & 477 & 20.1\\
+\bottomrule
+\end{tabular}
+\end{minipage}\end{center}
+TP4 的 $c=128$ 与 $256$ 两点将吞吐和用户时延的代价分开呈现。实例吞吐提高 11.6\%，TPOT 从 10.1 增至 20.1 ms，同期 TTFT 中位数从 1,457 降至 477 ms。部署取值取决于业务对首 token 和后续生成间隔各自规定的限值。
+
+\subsubsection{两类前缀复用波}
+C 波重放一组已发送的完整提示词；H 波在同一批请求间共享前 1,536 个 token。两类波均以相同 TP 和并发的冷缓存工作点为对照。每请求实际命中量由 vLLM 命中 token 计数器的波间增量除以请求数取得。表~\ref{tab:h800-wave-prefix} 的 TTFT 列使用原记录中的相对降幅；TP4、$c=256$ 的 C 波只列吞吐增益和命中量。
+
+\begin{center}
+\captionof{table}{前缀复用九组对照。吞吐倍率以相同 $k,c$ 的冷波为分母。}\label{tab:h800-wave-prefix}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+提示词条件 & $k$ & $c$ & 吞吐倍率 & TTFT 降幅 & 命中 token/请求\\
+\midrule
+C，完整重复 & 2 & 16  & 1.18 & 88\% & 2,000\\
+C，完整重复 & 2 & 128 & 1.40 & 77\% & 2,000\\
+C，完整重复 & 4 & 16  & 1.18 & 92\% & 2,000\\
+C，完整重复 & 4 & 64  & 1.47 & 79\% & 2,000\\
+C，完整重复 & 4 & 128 & 1.44 & 79\% & 2,000\\
+C，完整重复 & 4 & 256 & 1.67 & --- & 1,988\\
+\midrule
+H，共享前缀 & 1 & 128 & 1.74 & 72\% & 1,536\\
+H，共享前缀 & 2 & 128 & 1.69 & 61\% & 1,536\\
+H，共享前缀 & 4 & 128 & 1.65 & 64\% & 1,536\\
+\bottomrule
+\end{tabular}
+\end{center}
+完整提示词含 2,048 个位置，C 波计数为 1,988--2,000 个实际命中位置，H 波计数为 1,536。TP1 在两次相同提示词之间穿插另一冷波时，完整重复测试的命中降为零；紧邻重放恢复命中。TP4 的 512 请求测试也观察到相同的次序效应。实验还记录到启用前缀复用后，TPOT 从 10.1 降至 7.8 ms，降幅约为 22.8\%。复用测试应同步记录两次访问之间进入缓存的提示词量，以便将命中变化与缓存驻留时间对应。
+
+\subsubsection{将实例带宽换算为每个交付输出的字节}
+带宽复核对每种情景持续发送 512 个请求，以 1 s 间隔采样，选取执行波内样本。记 $b_g$ 为实例内卡 $g$ 的采样带宽，$X_k$ 为同窗实例输出吞吐。先对同一实例的卡求和，再除以该实例交付量。若所报每卡带宽是各卡平均值 $\bar b$，每个交付输出的显存流量及其在八卡外推下的值为
+\begin{equation}
+ d_{\rm HBM}=\frac{\sum_{g=1}^k b_g}{X_k}
+ =k\,\frac{\bar b}{X_k}
+ =\frac{(8/k)\sum_{g=1}^k b_g}{(8/k)X_k}.
+ \label{eq:h800-wave-bytes}
+\end{equation}
+原记录的“MB/输出·卡”对应表中 $d_{\rm rank}=\bar b/X_k$；按所报每卡值代表同一实例的平均负载计算。八卡峰值 26.8 TB/s、目标每秒 30 万输出时，整机预算为 89.33 MB/输出。下表以 $k\,d_{\rm rank}$ 与该预算比较，GB、TB、MB 均采用十进制单位。
+\begin{center}
+\captionof{table}{持续波 HBM 样本。最后一列为同口径单位流量相对 89.33 MB/输出预算的倍数。}\label{tab:h800-wave-hbm}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+实例与缓存 & 每卡带宽 & $d_{\rm rank}$ & $k\,d_{\rm rank}$ & 相对预算\\
+&（TB/s）&（MB/输出）&（MB/输出）&（倍）\\
+\midrule
+TP1，冷 & 2.86 & 610 & 610 & 6.83\\
+TP1，$H=1{,}536$ & 2.28 & 280 & 280 & 3.13\\
+TP4，冷 & 1.82 & 186 & 744 & 8.33\\
+TP4，$H=1{,}536$ & 1.29 & 79 & 316 & 3.54\\
+\bottomrule
+\end{tabular}
+\end{center}
+以 TP4 共享前缀为例，实例的四张卡合计约 $4\times79=316$ MB/输出。投影为两个副本后，按整机产出分摊到每卡是 $316/8=39.5$ MB/输出，对应每卡预算 11.17 MB/输出，所得倍数仍为 3.54。原记录以单实例产出分摊的每卡数值与整机每卡预算相比，得到约 7 倍。式~\eqref{eq:h800-wave-bytes} 统一了两列所用的输出分母。相同 TP 内，冷波与共享前缀波的单位流量分别下降 54.1\%（TP1）和 57.5\%（TP4）。带宽为区间采样，单层算子流量和逐轮有效批量仍需更细粒度的时间线。
+
+原实验为 n-gram 草稿配置深度 3、匹配窗口 2 至 4。周期提示词每 16 条请求重复一次。复测时可为各请求设置互异前缀，保留请求内部的重复片段，在相同缓存命中条件下比较普通解码与投机解码的每轮交付量和轮时，并记录草稿接受率。
+
+\subsubsection{用普通解码的工作量解释实测}
+式~\eqref{eq:h8-df} 对普通逐 token 解码取零草稿项。沿用相同模型结构、代表性历史长度和首 token 归属，每个交付输出分摊的主要运算量为
+\begin{equation}
+d_F^{(1)}(H)=\frac{F_P(H,2048-H)+511 f_D(2304)}{512}.
+\label{eq:normaldecode-cost}
+\end{equation}
+$H=0$ 和 $1{,}536$ 时，结果分别为 74.45、31.41 GFLOP/输出。按八卡稠密 FP8 峰值计算，使算力分项进入每秒 30 万输出预算的最短整数复用长度为 786。在附录前述理想三位置草稿模型中，起草增加算量，对应长度为 798。实验记录另用 82 亿参数统一近似各位置的线性计算，记为 86.1、35.6 GFLOP/输出以及 1,024 个复用位置；式~\eqref{eq:normaldecode-cost} 逐层计入实际矩阵和词表投影。三组数值使用不同的工作量假设，均按 FLOP 估算。
+
+式~\eqref{eq:h8-read} 的每轮权重摊销量取决于解码活跃序列数 $B_j$；固定等长 $B=64$ 时，读预算要求每轮平均至少提交约 3.34 个后续 token。实测的 $c=128$ 是客户端在途数，资源分解还需逐轮的 $B_j$ 和实际 HBM 流量。将单轮解码的权重及 KV 估算与整段服务读写的差额记为余量，可用分阶段计数进一步区分预填充、激活、KV 写入与其他流量。
+
+
 \clearpage\phantomsection\addcontentsline{toc}{section}{参考文献}
 \begin{thebibliography}{99}
 \small\linespread{1.02}\selectfont\setlength{\itemsep}{0pt}\setlength{\parsep}{1pt}\raggedright
+\bibitem{h800run} \href{https://github.com/Sunhuahai/llm-inference-theory/blob/de8b154ff27aafccdc954252e33cc703fa5cde1c/upload/%E5%90%9E%E5%90%90%E4%B8%8A%E9%99%90%E9%AA%8C%E8%AF%81%E5%AE%9E%E9%AA%8C%E7%BB%93%E6%9E%9C.md}{《吞吐上限验证实验结果》。Qwen3-8B，H800，vLLM 0.34.0。项目实验记录，2026 年 12 月 2 日，版本 de8b154。}
 \bibitem{roof} \href{https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/EECS-2008-134.html}{Williams S, Waterman A, Patterson D. Roofline: An Insightful Visual Performance Model for Floating-Point Programs and Multicore Architectures. UC Berkeley, 2008.}
 \bibitem{little} \href{https://doi.org/10.1287/opre.9.3.383}{Little J D C. A Proof for the Queuing Formula: $L=\lambda W$. Operations Research, 1961, 9(3): 383--387.}
 \bibitem{amdahl} \href{https://doi.org/10.1145/1465482.1465560}{Amdahl G M. Validity of the Single Processor Approach to Achieving Large Scale Computing Capabilities. AFIPS Spring Joint Computer Conference, 1967.}
@@ -2159,7 +1187,7 @@ $\ell,\ W_{\rm rd}$ & 代表性解码上下文、全模型每轮权重读取 & $
 \bibitem{p15} \href{https://arxiv.org/abs/2205.14135}{Tri Dao, Daniel Y. Fu, Stefano Ermon, et al. FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness. arXiv:2205.14135, 2022.}
 \bibitem{p16} \href{https://www.usenix.org/conference/osdi24/presentation/agrawal}{Amey Agrawal, Nitin Kedia, Ashish Panwar, et al. Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve. OSDI, 2024.}
 \bibitem{p17} \href{https://www.microsoft.com/en-us/research/publication/splitwise-efficient-generative-llm-inference-using-phase-splitting/}{Pratyush Patel, Esha Choukse, Chaojie Zhang, et al. Splitwise: Efficient Generative LLM Inference Using Phase Splitting. ISCA, 2024.}
-\bibitem{p18} \href{https://docs.vllm.ai/en/v0.32.0/features/disagg_prefill/}{vLLM Project. Disaggregated Prefilling. vLLM v0.32.0.}
+\bibitem{p18} \href{https://docs.vllm.ai/en/v0.34.0/features/disagg_prefill/}{vLLM Project. Disaggregated Prefilling. vLLM 0.34.0.}
 \bibitem{p19} \href{https://www.usenix.org/conference/fast25/presentation/qin}{Ruoyu Qin, Zheming Li, Weiran He, et al. Mooncake: Trading More Storage for Less Computation---A KVCache-centric Architecture for Serving LLM Chatbot. FAST, 2025.}
 \bibitem{p20} \href{https://huggingface.co/Qwen/Qwen3-8B/blob/e8bbd8252970581ea5b08b6a5b3e668adaf3161a/config.json}{Qwen Team. Qwen3-8B Model Configuration. Revision e8bbd82.}
 \bibitem{p21} \href{https://arxiv.org/abs/2407.21783}{Aaron Grattafiori, Abhimanyu Dubey, Abhinav Jauhri, et al. The Llama 3 Herd of Models. arXiv:2407.21783, 2024.}
@@ -2183,9 +1211,10 @@ $\ell,\ W_{\rm rd}$ & 代表性解码上下文、全模型每轮权重读取 & $
 \bibitem{p39} \href{https://arxiv.org/abs/2503.01840}{Yuhui Li, Fangyun Wei, Chao Zhang, et al. EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test. arXiv:2503.01840, 2025.}
 \bibitem{p40} \href{https://arxiv.org/abs/2411.15100}{Yixin Dong, Charlie F. Ruan, Yaxing Cai, et al. XGrammar: Flexible and Efficient Structured Generation Engine for Large Language Models. arXiv:2411.15100, 2024.}
 \bibitem{p41} \href{https://www.usenix.org/system/files/osdi22-yu.pdf}{Gyeong-In Yu, Joo Seong Jeong, Geon-Woo Kim, et al. Orca: A Distributed Serving System for Transformer-Based Generative Models. OSDI, 2022.}
-\bibitem{p42} \href{https://github.com/vllm-project/vllm/tree/5df63a7203cdb9328d824a27b682e77c7b9928be}{vLLM Project. vLLM Source Code. Release v0.32.0, revision 5df63a7.}
-\bibitem{p43} \href{https://docs.vllm.ai/en/v0.32.0/cli/serve/}{vLLM Project. Serve: Command-Line Reference. vLLM v0.32.0.}
-\bibitem{p44} \href{https://docs.vllm.ai/en/v0.32.0/configuration/engine_args/}{vLLM Project. Engine Arguments. vLLM v0.32.0.}
+\bibitem{v34serve} \href{https://docs.vllm.ai/en/v0.34.0/cli/serve/}{vLLM Project. Serve: Command-Line Reference. vLLM 0.34.0.}
+\bibitem{v34metrics} \href{https://docs.vllm.ai/en/v0.34.0/usage/metrics/}{vLLM Project. Production Metrics. vLLM 0.34.0.}
+\bibitem{v34bench} \href{https://docs.vllm.ai/en/v0.34.0/cli/bench/serve/}{vLLM Project. Online Serving Benchmark: Metrics and Goodput. vLLM 0.34.0.}
+\bibitem{v34spec} \href{https://docs.vllm.ai/en/v0.34.0/features/speculative_decoding/}{vLLM Project. Speculative Decoding. vLLM 0.34.0.}
 \bibitem{p45} \href{https://github.com/Sunhuahai/llm-inference-theory/blob/3018fd442c77c9e7d4263b75a2e7d0f830e5eb7e/upload/%E8%B0%83%E7%A0%94%E6%8A%A5%E5%91%8A_%E6%8E%A8%E7%90%86%E6%80%A7%E8%83%BD%E7%90%86%E8%AE%BA%E4%B8%8A%E9%99%90.pdf}{《LLM 推理性能理论上限调研报告》. 内部技术报告, 2026 年 12 月. 仓库版本 3018fd4.}
 \bibitem{p46} \href{https://github.com/thu-nics/uni3sim/blob/ec4c797f3009f918b21df66555118e39430b8e46/README.md}{THU-NICS. Uni3Sim: Project Documentation and Kernel Evaluation. Revision ec4c797.}
 \bibitem{p47} \href{https://github.com/alibaba/InferSim/blob/d12ec47f83d5896efd77007ad5d5f2ad044c2876/README.md}{Alibaba. InferSim: Repository Documentation and Evaluation Results. Revision d12ec47.}
